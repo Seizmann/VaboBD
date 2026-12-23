@@ -1,0 +1,346 @@
+//go:build integration
+
+package engagement
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/posts"
+)
+
+// Integration tests run against real PostgreSQL with all migrations applied
+// (CI). Parallel-safe: unique runSuffix identities, no truncate, queries
+// scoped to this package's own users/posts.
+
+type client struct {
+	t       *testing.T
+	app     *fiber.App
+	cookies map[string]string
+}
+
+func (c *client) do(method, path, body string) (int, map[string]any) {
+	c.t.Helper()
+	var reader io.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, reader)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	var parts []string
+	for n, v := range c.cookies {
+		parts = append(parts, n+"="+v)
+	}
+	if len(parts) > 0 {
+		req.Header.Set("Cookie", strings.Join(parts, "; "))
+	}
+	resp, err := c.app.Test(req, fiber.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		c.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if c.cookies == nil {
+		c.cookies = map[string]string{}
+	}
+	for _, cookie := range resp.Cookies() {
+		c.cookies[cookie.Name] = cookie.Value
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	out := map[string]any{}
+	_ = json.Unmarshal(raw, &out)
+	return resp.StatusCode, out
+}
+
+func errCode(body map[string]any) string {
+	if e, ok := body["error"].(map[string]any); ok {
+		code, _ := e["code"].(string)
+		return code
+	}
+	return ""
+}
+
+var runSuffix = fmt.Sprintf("%d", time.Now().UnixNano()%100000000)
+
+func setup(t *testing.T) (*pgxpool.Pool, *fiber.App) {
+	t.Helper()
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		t.Fatal("DATABASE_URL must be set for integration tests")
+	}
+	pool, err := pgxpool.New(context.Background(), databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cfg := config.Config{
+		BaseURL:           "https://api.vabobd.top",
+		AllowedOrigins:    []string{"https://vabobd.top"},
+		AuthEncryptionKey: []byte(strings.Repeat("0123456789abcdef", 2)),
+	}
+	authSvc := auth.NewService(cfg, pool)
+	app := fiber.New()
+	authSvc.Register(app)
+	posts.NewService(pool, authSvc).Register(app)
+	NewService(pool, authSvc).Register(app)
+	return pool, app
+}
+
+func signupVerified(t *testing.T, pool *pgxpool.Pool, app *fiber.App, name string) (*client, string, string) {
+	t.Helper()
+	c := &client{t: t, app: app}
+	username := name + runSuffix
+	email := username + "@example.com"
+	status, body := c.do("POST", "/api/v1/auth/signup", fmt.Sprintf(
+		`{"email":%q,"username":%q,"display_name":%q,"password":"password123"}`, email, username, name))
+	if status != 201 {
+		t.Fatalf("signup %s: %d %v", name, status, body)
+	}
+	var userID string
+	err := pool.QueryRow(context.Background(),
+		`update users set email_verified_at = now() where email = $1 returning id::text`, email).Scan(&userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, userID, username
+}
+
+// publishedPost creates a post as a trusted author so it publishes directly.
+func publishedPost(t *testing.T, pool *pgxpool.Pool, author *client, authorID, title string) (string, string) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(),
+		`update profiles set trust_level='trusted' where user_id=$1::uuid`, authorID); err != nil {
+		t.Fatal(err)
+	}
+	status, body := author.do("POST", "/api/v1/posts", fmt.Sprintf(
+		`{"title":%q,"category_slug":"tips-and-tricks","tags":["tips"],
+		  "block_json":[{"type":"paragraph","text":"hello"}]}`, title))
+	if status != 201 {
+		t.Fatalf("create post: %d %v", status, body)
+	}
+	post := body["post"].(map[string]any)
+	id, slug := post["id"].(string), post["slug"].(string)
+	status, body = author.do("POST", "/api/v1/posts/"+id+"/submit", "")
+	if status != 200 || body["post"].(map[string]any)["status"] != "published" {
+		t.Fatalf("submit: %d %v", status, body)
+	}
+	return id, slug
+}
+
+func TestIntegrationEngagementFlow(t *testing.T) {
+	pool, app := setup(t)
+	ctx := context.Background()
+	author, authorID, authorName := signupVerified(t, pool, app, "eauthor")
+	reader, readerID, _ := signupVerified(t, pool, app, "ereader")
+	mod, modID, _ := signupVerified(t, pool, app, "emod")
+	if _, err := pool.Exec(ctx, `update users set role='moderator' where id=$1::uuid`, modID); err != nil {
+		t.Fatal(err)
+	}
+	postID, slug := publishedPost(t, pool, author, authorID, "Engagement Post "+runSuffix)
+	guest := &client{t: t, app: app}
+
+	// Guest engagement flags are false, counts public.
+	status, body := guest.do("GET", "/api/v1/posts/"+slug+"/engagement", "")
+	if status != 200 || body["liked"] != false || body["like_count"].(float64) != 0 {
+		t.Fatalf("guest engagement: %d %v", status, body)
+	}
+	// Guest cannot comment/like.
+	if status, _ := guest.do("POST", "/api/v1/posts/"+slug+"/comments", `{"body":"hi"}`); status != 401 {
+		t.Fatalf("guest comment: %d", status)
+	}
+
+	// Comment + reply thread; reply-to-reply rejected.
+	status, body = reader.do("POST", "/api/v1/posts/"+slug+"/comments", `{"body":"প্রথম মন্তব্য"}`)
+	if status != 201 {
+		t.Fatalf("comment: %d %v", status, body)
+	}
+	commentID := body["comment"].(map[string]any)["id"].(string)
+	status, body = author.do("POST", "/api/v1/posts/"+slug+"/comments",
+		fmt.Sprintf(`{"body":"ধন্যবাদ","parent_id":%q}`, commentID))
+	if status != 201 {
+		t.Fatalf("reply: %d %v", status, body)
+	}
+	replyID := body["comment"].(map[string]any)["id"].(string)
+	status, body = reader.do("POST", "/api/v1/posts/"+slug+"/comments",
+		fmt.Sprintf(`{"body":"nested","parent_id":%q}`, replyID))
+	if status != 400 || errCode(body) != "reply_to_reply" {
+		t.Fatalf("reply-to-reply: %d %v", status, body)
+	}
+	// New-user link limit.
+	status, body = reader.do("POST", "/api/v1/posts/"+slug+"/comments",
+		`{"body":"https://a.x https://b.x https://c.x"}`)
+	if status != 400 || errCode(body) != "too_many_links" {
+		t.Fatalf("link limit: %d %v", status, body)
+	}
+	// Thread listing.
+	status, body = guest.do("GET", "/api/v1/posts/"+slug+"/comments", "")
+	comments := body["comments"].([]any)
+	if status != 200 || len(comments) != 1 || body["comment_count"].(float64) != 2 {
+		t.Fatalf("list comments: %d %v", status, body)
+	}
+	replies := comments[0].(map[string]any)["replies"].([]any)
+	if len(replies) != 1 {
+		t.Fatalf("replies = %v", replies)
+	}
+	// Edit own, cannot edit other's.
+	status, _ = reader.do("PATCH", "/api/v1/comments/"+commentID, `{"body":"সম্পাদিত মন্তব্য"}`)
+	if status != 200 {
+		t.Fatalf("edit own: %d", status)
+	}
+	if status, _ := reader.do("PATCH", "/api/v1/comments/"+replyID, `{"body":"hijack"}`); status != 404 {
+		t.Fatalf("edit other's: %d", status)
+	}
+
+	// Like idempotent + counts on post detail.
+	for i := 0; i < 2; i++ {
+		status, body = reader.do("POST", "/api/v1/posts/"+slug+"/like", "")
+		if status != 200 || body["liked"] != true || body["like_count"].(float64) != 1 {
+			t.Fatalf("like %d: %d %v", i, status, body)
+		}
+	}
+	status, body = guest.do("GET", "/api/v1/posts/"+slug, "")
+	post := body["post"].(map[string]any)
+	if post["like_count"].(float64) != 1 || post["comment_count"].(float64) != 2 {
+		t.Fatalf("post counts: %v", post)
+	}
+	status, body = reader.do("GET", "/api/v1/posts/"+slug+"/engagement", "")
+	if body["liked"] != true {
+		t.Fatalf("reader liked flag: %v", body)
+	}
+	status, body = reader.do("DELETE", "/api/v1/posts/"+slug+"/like", "")
+	if body["liked"] != false || body["like_count"].(float64) != 0 {
+		t.Fatalf("unlike: %v", body)
+	}
+	// Re-like for notification dedupe check below.
+	reader.do("POST", "/api/v1/posts/"+slug+"/like", "")
+
+	// Bookmark + list.
+	if status, _ := reader.do("POST", "/api/v1/posts/"+slug+"/bookmark", ""); status != 200 {
+		t.Fatalf("bookmark: %d", status)
+	}
+	status, body = reader.do("GET", "/api/v1/me/bookmarks", "")
+	if status != 200 || len(body["posts"].([]any)) != 1 {
+		t.Fatalf("bookmarks: %d %v", status, body)
+	}
+
+	// Follow + public profile counts; self-follow rejected.
+	status, body = reader.do("POST", "/api/v1/users/"+authorName+"/follow", "")
+	if status != 200 || body["following"] != true || body["follower_count"].(float64) != 1 {
+		t.Fatalf("follow: %d %v", status, body)
+	}
+	if status, body := author.do("POST", "/api/v1/users/"+authorName+"/follow", ""); status != 400 {
+		t.Fatalf("self follow: %d %v", status, body)
+	}
+	status, body = reader.do("GET", "/api/v1/users/"+authorName, "")
+	prof := body["profile"].(map[string]any)
+	if status != 200 || prof["post_count"].(float64) != 1 ||
+		prof["follower_count"].(float64) != 1 || prof["is_following"] != true {
+		t.Fatalf("profile: %d %v", status, prof)
+	}
+
+	// Notifications: author got comment + like (deduped) + follow.
+	status, body = author.do("GET", "/api/v1/me/notifications/unread-count", "")
+	unread := int(body["unread_count"].(float64))
+	if status != 200 || unread < 3 {
+		t.Fatalf("unread: %d %v", status, body)
+	}
+	status, body = author.do("GET", "/api/v1/me/notifications", "")
+	types := map[string]int{}
+	for _, n := range body["notifications"].([]any) {
+		types[n.(map[string]any)["type"].(string)]++
+	}
+	if types["comment"] != 1 || types["like"] != 1 || types["follow"] != 1 {
+		t.Fatalf("notification types: %v", types)
+	}
+	// Reader got a reply notification.
+	_, body = reader.do("GET", "/api/v1/me/notifications", "")
+	foundReply := false
+	for _, n := range body["notifications"].([]any) {
+		if n.(map[string]any)["type"] == "reply" {
+			foundReply = true
+		}
+	}
+	if !foundReply {
+		t.Fatalf("reader notifications: %v", body)
+	}
+	// Mark all read.
+	status, body = author.do("POST", "/api/v1/me/notifications/read", `{"all":true}`)
+	if status != 200 {
+		t.Fatalf("mark read: %d %v", status, body)
+	}
+	_, body = author.do("GET", "/api/v1/me/notifications/unread-count", "")
+	if body["unread_count"].(float64) != 0 {
+		t.Fatalf("unread after read: %v", body)
+	}
+
+	// Report post: create, dedupe 409, moderation list + resolve.
+	status, body = reader.do("POST", "/api/v1/reports", fmt.Sprintf(
+		`{"target_type":"post","target_id":%q,"reason":"spam","details":"test"}`, postID))
+	if status != 201 {
+		t.Fatalf("report: %d %v", status, body)
+	}
+	reportID := body["report"].(map[string]any)["id"].(string)
+	status, body = reader.do("POST", "/api/v1/reports", fmt.Sprintf(
+		`{"target_type":"post","target_id":%q,"reason":"spam"}`, postID))
+	if status != 409 || errCode(body) != "duplicate_report" {
+		t.Fatalf("dup report: %d %v", status, body)
+	}
+	if status, _ := reader.do("GET", "/api/v1/moderation/reports", ""); status != 403 {
+		t.Fatalf("non-mod reports: %d", status)
+	}
+	status, body = mod.do("GET", "/api/v1/moderation/reports?status=open", "")
+	found := false
+	for _, r := range body["reports"].([]any) {
+		if r.(map[string]any)["id"] == reportID {
+			found = true
+		}
+	}
+	if status != 200 || !found {
+		t.Fatalf("mod reports: %d found=%v", status, found)
+	}
+	status, _ = mod.do("POST", "/api/v1/moderation/reports/"+reportID+"/resolve",
+		`{"status":"dismissed","note":"not spam"}`)
+	if status != 200 {
+		t.Fatalf("resolve: %d", status)
+	}
+	if status, _ := mod.do("POST", "/api/v1/moderation/reports/"+reportID+"/resolve",
+		`{"status":"resolved"}`); status != 409 {
+		t.Fatalf("re-resolve: %d", status)
+	}
+
+	// Comment hide by moderator removes from public list; unhide restores.
+	if status, _ := mod.do("POST", "/api/v1/moderation/comments/"+replyID+"/hide", ""); status != 200 {
+		t.Fatalf("hide comment: %d", status)
+	}
+	_, body = guest.do("GET", "/api/v1/posts/"+slug+"/comments", "")
+	if body["comment_count"].(float64) != 1 {
+		t.Fatalf("count after hide: %v", body)
+	}
+	if status, _ := mod.do("POST", "/api/v1/moderation/comments/"+replyID+"/unhide", ""); status != 200 {
+		t.Fatalf("unhide comment: %d", status)
+	}
+	// Delete own top-level: tombstone keeps reply visible.
+	if status, _ := reader.do("DELETE", "/api/v1/comments/"+commentID, ""); status != 200 {
+		t.Fatalf("delete comment: %d", status)
+	}
+	_, body = guest.do("GET", "/api/v1/posts/"+slug+"/comments", "")
+	comments = body["comments"].([]any)
+	if len(comments) != 1 || comments[0].(map[string]any)["body"] != "" ||
+		len(comments[0].(map[string]any)["replies"].([]any)) != 1 {
+		t.Fatalf("tombstone: %v", comments)
+	}
+	_ = readerID
+}

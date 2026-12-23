@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/notify"
 )
 
 // Service holds posts dependencies. Auth provides session + CSRF middleware.
@@ -120,6 +121,8 @@ type postItem struct {
 	IsFeatured      bool        `json:"is_featured"`
 	IsAIGenerated   bool        `json:"is_ai_generated"`
 	ViewCount       int64       `json:"view_count"`
+	LikeCount       int64       `json:"like_count"`
+	CommentCount    int64       `json:"comment_count"`
 	PublishedAt     *time.Time  `json:"published_at"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
@@ -143,7 +146,9 @@ select p.id::text, p.title, p.slug, p.excerpt, p.status,
   p.view_count, p.hot_score, p.published_at, p.created_at, p.updated_at,
   p.block_json, p.plain_text, p.rendered_html, p.rejection_reason, p.deleted_at,
   coalesce((select array_agg(t.slug order by t.slug) from post_tags pt
-            join tags t on t.id = pt.tag_id where pt.post_id = p.id), '{}')
+            join tags t on t.id = pt.tag_id where pt.post_id = p.id), '{}'),
+  (select count(*) from post_likes pl where pl.post_id = p.id),
+  (select count(*) from comments cm where cm.post_id = p.id and cm.status = 'visible')
 from posts p
 join categories c on c.id = p.category_id
 join profiles pr on pr.user_id = p.author_id `
@@ -157,7 +162,7 @@ func scanPost(row pgx.Row) (*postItem, error) {
 		&p.FeaturedMediaID, &p.IsFeatured, &p.IsAIGenerated,
 		&p.ViewCount, &p.hotScore, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt,
 		&p.BlockJSON, &p.plainText, &p.RenderedHTML, &p.RejectionReason, &p.deletedAt,
-		&tags)
+		&tags, &p.LikeCount, &p.CommentCount)
 	if err != nil {
 		return nil, err
 	}
@@ -879,6 +884,8 @@ func (s *Service) approvePost(c fiber.Ctx) error {
 	if err := tx.Commit(ctx); err != nil {
 		return internalErr(c)
 	}
+	notify.Notify(ctx, s.pool, post.authorID, auth.PrincipalFrom(c).ID,
+		"post_approved", &post.ID, nil, map[string]any{"title": post.Title, "slug": post.Slug})
 	s.maybeAutoTrust(ctx, post.authorID)
 	updated, err := s.postByID(ctx, post.ID)
 	if err != nil {
@@ -937,6 +944,9 @@ func (s *Service) rejectPost(c fiber.Ctx) error {
 		where id=$1::uuid`, post.ID, reason); err != nil {
 		return internalErr(c)
 	}
+	notify.Notify(c.Context(), s.pool, post.authorID, auth.PrincipalFrom(c).ID,
+		"post_rejected", &post.ID, nil,
+		map[string]any{"title": post.Title, "slug": post.Slug, "reason": reason})
 	updated, err := s.postByID(c.Context(), post.ID)
 	if err != nil {
 		return internalErr(c)

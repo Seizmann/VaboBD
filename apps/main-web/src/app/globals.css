@@ -452,3 +452,28 @@ details.block-details summary{font-weight:700;cursor:pointer}
 .rich-field .tiptap p.is-editor-empty:first-child::before{content:attr(data-placeholder);color:var(--muted);float:left;height:0;pointer-events:none}
 .rich-field .tiptap a{color:var(--green);text-decoration:underline}
 .my-post-actions{display:flex;gap:16px;margin-top:8px;font-size:14px;font-weight:700;color:var(--green)}
+
+/* Engagement (step 9) */
+.like-btn.active{background:var(--green);color:#fff;border-color:var(--green)}
+.like-btn{text-decoration:none;color:inherit}
+.eng-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.eng-note{color:var(--muted);font-size:14px;margin-top:10px}
+.eng-note a{color:var(--green);font-weight:700}
+.comments-section{margin-top:34px}
+.comments-title{font-family:var(--font-serif),serif;font-size:24px;margin-bottom:16px}
+.comment-list{margin-top:18px}
+.comment-reply{margin-top:14px;margin-bottom:0;box-shadow:none;border:1px solid var(--line)}
+.comment-edit{width:100%;min-height:80px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-family:inherit;font-size:15px;resize:vertical;outline:none;background:var(--cream-2)}
+.comment-body{white-space:pre-wrap;word-break:break-word}
+.report-form{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:12px;display:grid;gap:12px;width:100%}
+.report-form label{display:grid;gap:6px;font-size:13.5px;font-weight:600}
+.report-form select,.report-form textarea{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-family:inherit;font-size:14.5px;background:var(--cream-2);outline:none}
+.follow-wrap{display:inline-flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.author-card .like-btn{margin-top:4px}
+.profile-follow{margin-top:18px}
+.bell{position:relative}
+.bell-badge{background:#b3261e;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;margin-left:5px;vertical-align:super}
+.notification-list{display:grid;gap:12px;margin-top:18px}
+.notification{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:16px 18px;font-size:15px;line-height:1.7}
+.notification.unread{border-left:4px solid var(--gold)}
+.notification a{display:grid;gap:2px}

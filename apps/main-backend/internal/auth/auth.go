@@ -183,6 +183,33 @@ type Principal struct {
 // RequireAuth is the session middleware for other packages' routes.
 func (s *Service) RequireAuth(c fiber.Ctx) error { return s.requireAuth(c) }
 
+// OptionalAuth loads the session user when a valid cookie is present and
+// otherwise continues as guest (public reads with viewer flags, e.g.
+// engagement state and profile is_following). Invalid/expired sessions and
+// non-active accounts are treated as guest, never an error response.
+func (s *Service) OptionalAuth(c fiber.Ctx) error {
+	token := c.Cookies(sessionCookie)
+	if token == "" {
+		return c.Next()
+	}
+	ctx := c.Context()
+	var userID string
+	var expiresAt time.Time
+	err := s.pool.QueryRow(ctx,
+		`select user_id::text, expires_at from sessions
+		 where token_hash = $1 and revoked_at is null`, tokenHash(token)).
+		Scan(&userID, &expiresAt)
+	if err != nil || s.now().After(expiresAt) {
+		return c.Next()
+	}
+	u, err := s.userByID(ctx, userID)
+	if err != nil || u.Status != "active" {
+		return c.Next()
+	}
+	c.Locals(localsUser, u)
+	return c.Next()
+}
+
 // CSRFOriginCheck is the Origin-check middleware for other packages' routes.
 func (s *Service) CSRFOriginCheck(c fiber.Ctx) error { return s.csrfOriginCheck(c) }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorMessage, formatCount, formatDate } from "./api";
+import { errorMessage, formatCount, formatDate, notificationText, type NotificationItem } from "./api";
 
 describe("errorMessage", () => {
   it("maps known codes to Bangla", () => {
@@ -20,5 +20,26 @@ describe("formatting", () => {
   });
   it("formats counts with Bangla digits", () => {
     expect(formatCount(1234)).toMatch(/১/);
+  });
+});
+
+describe("engagement", () => {
+  it("maps engagement error codes to Bangla", () => {
+    expect(errorMessage("too_many_links")).toContain("link");
+    expect(errorMessage("duplicate_report")).toContain("report");
+  });
+  it("renders notification text per type", () => {
+    const base: NotificationItem = {
+      id: "1", type: "comment", payload: {}, read_at: null,
+      created_at: "2026-12-23T10:00:00Z",
+      actor: { username: "rahim", display_name: "রহিম" },
+      post_slug: "x", post_title: "আমার পোস্ট", comment_id: null,
+    };
+    expect(notificationText(base)).toContain("রহিম");
+    expect(notificationText(base)).toContain("মন্তব্য");
+    expect(notificationText({ ...base, type: "follow", post_title: null })).toContain("follow");
+    expect(
+      notificationText({ ...base, type: "post_rejected", actor: null, payload: { reason: "spam" } }),
+    ).toContain("spam");
   });
 });

@@ -21,6 +21,10 @@ internal/db/queries/          sqlc source queries
 internal/db/sqlc/             generated sqlc code (committed)
 internal/server/              Fiber app: middleware, routes, error envelope
 internal/auth/                custom auth: sessions, TOTP, Google (hand-written pgx queries)
+internal/posts/               posts API + moderation-lite
+internal/media/               image pipeline + R2/B2 storage
+internal/engagement/          comments, likes, bookmarks, follows, profiles, notifications, reports
+internal/notify/              notification insert helper (posts + engagement)
 sqlc.yaml                     sqlc config (schema read from ../../supabase/migrations)
 Dockerfile                    multi-stage build, distroless nonroot image
 ```
@@ -127,6 +131,41 @@ posts. Featuring is admin-only. Non-owner access to a draft is `404`.
 | POST | `/api/v1/moderation/posts/:id/hide` / `unhide` | Hidden ⇄ published. |
 | POST | `/api/v1/moderation/posts/:id/feature` | Admin only. `{featured: bool}`. |
 
+
+### Engagement endpoints (roadmap step 9)
+
+Comments (one reply level), likes, bookmarks, follows, public profiles,
+notifications, reports (REQUIREMENT §6.4). Writes require a verified
+session (§4.1); suspended/banned sessions are rejected by auth. Post
+list/detail responses now include `like_count` and `comment_count`
+(visible comments only). Deleted comments are tombstones (body blanked,
+replies remain); hidden comments disappear from public lists. New users
+may include at most 2 links per comment; comment rate limit 10/min/user
+(in-memory, single instance). Notifications are created on comment
+(post author), reply (parent author), like (deduped while unread),
+follow, and post approve/reject; never for self-actions. Report reasons
+are the schema enum; one open report per reporter+target (`409
+duplicate_report`).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/posts/:slug/comments?cursor=&limit=` | Published post; top-level oldest-first with `replies[]`; `comment_count`. |
+| POST | `/api/v1/posts/:slug/comments` | Verified. `{body, parent_id?}` 1–2000 chars; `400 reply_to_reply`, `400 too_many_links`, `429 rate_limited`. |
+| PATCH | `/api/v1/comments/:id` | Own visible comment; non-owner `404`. |
+| DELETE | `/api/v1/comments/:id` | Own or moderator/admin; soft delete tombstone. |
+| GET | `/api/v1/posts/:slug/engagement` | Public counts; `liked`/`bookmarked` flags when logged in, false for guests. |
+| POST/DELETE | `/api/v1/posts/:slug/like` | Idempotent; returns `{liked, like_count}`. |
+| POST/DELETE | `/api/v1/posts/:slug/bookmark` | Idempotent; returns `{bookmarked}`. |
+| GET | `/api/v1/me/bookmarks` | Own bookmarked published posts, newest first. |
+| GET | `/api/v1/users/:username` | Public profile: bio, avatar id, trainer/trust, joined, post/follower/following counts, `is_following`, `is_self`. |
+| POST/DELETE | `/api/v1/users/:username/follow` | No self-follow; returns `{following, follower_count}`. |
+| GET | `/api/v1/me/notifications?cursor=` | Newest first with actor + post slug/title. |
+| GET | `/api/v1/me/notifications/unread-count` | `{unread_count}` for the header bell. |
+| POST | `/api/v1/me/notifications/read` | `{ids:[...]}` or `{all:true}`. |
+| POST | `/api/v1/reports` | Verified. `{target_type: post\|comment\|user, target_id, reason, details?}`. |
+| GET | `/api/v1/moderation/reports?status=open` | Moderator/admin queue with target summary. |
+| POST | `/api/v1/moderation/reports/:id/resolve` | `{status: resolved\|dismissed, note?}`; closed report `409`. |
+| POST | `/api/v1/moderation/comments/:id/hide` / `unhide` | Moderator/admin. |
 
 Unknown paths return `404 not_found`; unsupported methods on a known path
 return `405 method_not_allowed`; panics return `500 internal_error` after being

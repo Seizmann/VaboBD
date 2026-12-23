@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { SITE_URL, fetchPost, fetchPosts, formatCount, formatDate } from "@/lib/api";
 import { Avatar, PostList, Section } from "@/components/ui";
 import { Blocks } from "@/components/blocks";
+import { Comments, FollowButton, PostEngagement } from "@/components/engagement";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -107,6 +108,13 @@ export default async function PostPage({ params }: Props) {
           </div>
         ) : null}
 
+        <PostEngagement
+          slug={post.slug}
+          postId={post.id}
+          initialLikeCount={post.like_count ?? 0}
+          initialCommentCount={post.comment_count ?? 0}
+        />
+
         <div className="author-card">
           <Avatar name={post.author.display_name} size={56} />
           <div>
@@ -115,9 +123,12 @@ export default async function PostPage({ params }: Props) {
               @{post.author.username} — VaboBD-তে লিখছেন। তাঁর আরও পোস্ট পড়তে
               profile-এ যান।
             </p>
+            <FollowButton username={post.author.username} />
           </div>
         </div>
       </article>
+
+      <Comments slug={post.slug} />
 
       {relatedPosts.length > 0 ? (
         <Section title="আরও পড়ুন">

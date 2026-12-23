@@ -33,6 +33,8 @@ export interface Post {
   is_featured: boolean;
   is_ai_generated: boolean;
   view_count: number;
+  like_count?: number;
+  comment_count?: number;
   published_at: string | null;
   created_at: string;
   updated_at: string;
@@ -180,6 +182,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_image: "ছবিটা পড়া যাচ্ছে না। অন্য ছবি দিন।",
   quota_exceeded: "আজকের ছবি আপলোডের সীমা শেষ।",
   not_found: "পাওয়া যায়নি।",
+  invalid_comment: "মন্তব্য ১–২০০০ অক্ষরের মধ্যে লিখুন।",
+  too_many_links: "নতুন account থেকে মন্তব্যে সর্বোচ্চ ২টা link দেওয়া যায়।",
+  reply_to_reply: "Reply-এর নিচে আর reply দেওয়া যায় না।",
+  invalid_parent: "যে মন্তব্যের reply দিচ্ছেন সেটা পাওয়া যায়নি।",
+  duplicate_report: "এটা আগেই report করেছেন। ধন্যবাদ, আমরা দেখছি।",
+  invalid_report: "Report-এর তথ্য ঠিকমতো দিন।",
+  cannot_follow_self: "নিজেকে follow করা যায় না।",
+  forbidden: "এই কাজের অনুমতি নেই।",
 };
 
 export function errorMessage(code: string, fallback?: string): string {
@@ -304,4 +314,77 @@ export function formatDate(iso: string | null): string {
 
 export function formatCount(n: number): string {
   return new Intl.NumberFormat("bn-BD").format(n);
+}
+
+// --- Engagement (step 9) ---
+
+export interface CommentItem {
+  id: string;
+  post_id: string;
+  parent_id: string | null;
+  body: string;
+  status: "visible" | "hidden" | "deleted";
+  author: { username: string; display_name: string };
+  edited: boolean;
+  created_at: string;
+  updated_at: string;
+  replies?: CommentItem[];
+}
+
+export interface PublicProfile {
+  username: string;
+  display_name: string;
+  bio: string;
+  avatar_media_id: string | null;
+  trainer_status: string;
+  is_founding_trainer: boolean;
+  trust_level: string;
+  joined_at: string;
+  post_count: number;
+  follower_count: number;
+  following_count: number;
+  is_following: boolean;
+  is_self: boolean;
+}
+
+export interface NotificationItem {
+  id: string;
+  type: string;
+  payload: { title?: string; slug?: string; reason?: string };
+  read_at: string | null;
+  created_at: string;
+  actor: { username: string; display_name: string } | null;
+  post_slug: string | null;
+  post_title: string | null;
+  comment_id: string | null;
+}
+
+/** Server-side public profile; null when API down / user missing. */
+export async function fetchProfile(username: string): Promise<PublicProfile | null> {
+  const data = await getJSON<{ profile: PublicProfile }>(
+    `/api/v1/users/${encodeURIComponent(username)}`,
+  );
+  return data?.profile ?? null;
+}
+
+/** Bangla label for a notification type (pure; unit-tested). */
+export function notificationText(n: NotificationItem): string {
+  const actor = n.actor?.display_name ?? "কেউ";
+  const title = n.post_title ?? n.payload?.title ?? "আপনার পোস্ট";
+  switch (n.type) {
+    case "comment":
+      return `${actor} আপনার পোস্টে মন্তব্য করেছেন: “${title}”`;
+    case "reply":
+      return `${actor} আপনার মন্তব্যের reply দিয়েছেন: “${title}”`;
+    case "like":
+      return `${actor} আপনার পোস্ট পছন্দ করেছেন: “${title}”`;
+    case "follow":
+      return `${actor} আপনাকে follow করছেন।`;
+    case "post_approved":
+      return `আপনার পোস্ট প্রকাশ হয়েছে: “${title}”`;
+    case "post_rejected":
+      return `আপনার পোস্ট প্রকাশ হয়নি: “${title}”${n.payload?.reason ? ` — কারণ: ${n.payload.reason}` : ""}`;
+    default:
+      return "নতুন notification";
+  }
 }

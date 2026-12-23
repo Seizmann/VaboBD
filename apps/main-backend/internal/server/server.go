@@ -20,6 +20,7 @@ import (
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/buildinfo"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/engagement"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/media"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/posts"
 )
@@ -101,6 +102,7 @@ func newApp(cfg config.Config, db Pinger, authSvc *auth.Service, logger *slog.Lo
 		authSvc.Register(app)
 		if pool, ok := db.(*pgxpool.Pool); ok {
 			posts.NewService(pool, authSvc).Register(app)
+			engagement.NewService(pool, authSvc).Register(app)
 			storage, err := media.NewStorage(cfg)
 			if err != nil {
 				logger.Error("media storage init failed", slog.String("error", err.Error()))
