@@ -12,6 +12,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@vabobd/blocks": "workspace:*",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

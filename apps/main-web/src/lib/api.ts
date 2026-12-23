@@ -37,13 +37,12 @@ export interface Post {
   created_at: string;
   updated_at: string;
   block_json?: Block[];
+  rejection_reason?: string | null;
   image_url?: string;
   image_alt?: string;
 }
-export interface Block {
-  type: string;
-  [key: string]: unknown;
-}
+export type { Block } from "@vabobd/blocks";
+import type { Block } from "@vabobd/blocks";
 export interface Me {
   id: string;
   email: string;
@@ -166,6 +165,21 @@ const ERROR_MESSAGES: Record<string, string> = {
   google_link_required:
     "এই email-এর account আছে কিন্তু verified নয়। আগে password দিয়ে login করে তারপর Google link করুন।",
   unauthorized: "আগে login করুন।",
+  email_not_verified: "আগে email verify করুন, তারপর পোস্ট করা যাবে।",
+  duplicate_title: "একই শিরোনামে আপনার আরেকটা পোস্ট আগেই আছে। শিরোনাম বদলে দিন।",
+  daily_post_limit: "আজকের পোস্টের সীমা শেষ। কাল আবার চেষ্টা করুন।",
+  incomplete_post: "শিরোনাম, category আর লেখা — সব পূরণ করুন।",
+  invalid_category: "Category বেছে নিন।",
+  invalid_tags: "Tag ঠিকমতো দিন (English অক্ষর/সংখ্যা, সর্বোচ্চ ১০টা)।",
+  invalid_title: "শিরোনাম দিন।",
+  invalid_blocks: "লেখার কোনো অংশে সমস্যা আছে।",
+  invalid_state: "এই অবস্থায় পোস্টটি জমা দেওয়া যাবে না।",
+  media_not_configured: "ছবি আপলোড এখনো চালু হয়নি।",
+  file_too_large: "ছবি ১০ MB-এর বেশি হতে পারবে না।",
+  unsupported_format: "শুধু JPEG, PNG, WebP বা GIF ছবি দেওয়া যাবে।",
+  invalid_image: "ছবিটা পড়া যাচ্ছে না। অন্য ছবি দিন।",
+  quota_exceeded: "আজকের ছবি আপলোডের সীমা শেষ।",
+  not_found: "পাওয়া যায়নি।",
 };
 
 export function errorMessage(code: string, fallback?: string): string {
@@ -195,6 +209,74 @@ export async function apiPost<T = { status: string }>(
     throw new ApiError(code, errorMessage(code, data.error?.message));
   }
   return data;
+}
+
+/** Browser-side JSON request with session cookie (any method). */
+export async function apiRequest<T>(
+  method: string,
+  path: string,
+  body?: Record<string, unknown>,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      credentials: "include",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError("network", "Server-এ পৌঁছানো যাচ্ছে না। Internet connection দেখুন।");
+  }
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: { code: string; message: string };
+  } & T;
+  if (!res.ok) {
+    const code = data.error?.code ?? "unknown";
+    throw new ApiError(code, errorMessage(code, data.error?.message));
+  }
+  return data;
+}
+
+export interface MediaUpload {
+  id: string;
+  url: string;
+  thumbnail_url?: string;
+  width: number;
+  height: number;
+  alt_text: string;
+  duplicate?: boolean;
+}
+
+/** Upload through the backend image pipeline (never direct to R2). */
+export async function uploadMedia(
+  file: File,
+  purpose: "inline" | "featured" | "avatar",
+  altText = "",
+): Promise<MediaUpload> {
+  const form = new FormData();
+  form.set("file", file);
+  form.set("purpose", purpose);
+  if (altText) form.set("alt_text", altText);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/v1/media`, {
+      method: "POST",
+      credentials: "include",
+      body: form,
+    });
+  } catch {
+    throw new ApiError("network", "Server-এ পৌঁছানো যাচ্ছে না। Internet connection দেখুন।");
+  }
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: { code: string; message: string };
+    media?: MediaUpload;
+  } & Partial<MediaUpload>;
+  if (!res.ok) {
+    const code = data.error?.code ?? "unknown";
+    throw new ApiError(code, errorMessage(code, data.error?.message));
+  }
+  return (data.media ?? data) as MediaUpload;
 }
 
 export async function fetchMe(): Promise<Me | null> {

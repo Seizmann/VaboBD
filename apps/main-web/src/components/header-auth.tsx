@@ -34,6 +34,9 @@ export function HeaderAuth() {
   }
   return (
     <div className="header-auth">
+      <Link href="/my-posts" className="auth-login">
+        আমার পোস্ট
+      </Link>
       <Link href={`/@${me.username}`} className="auth-login">
         {me.display_name}
       </Link>
