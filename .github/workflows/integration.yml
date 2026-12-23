@@ -1,0 +1,67 @@
+name: Integration tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: integration-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Integration tests against real PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: vabobd
+          POSTGRES_PASSWORD: vabobd_ci
+          POSTGRES_DB: vabobd_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vabobd -d vabobd_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://vabobd:vabobd_ci@localhost:5432/vabobd_ci?sslmode=disable
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: vabobd
+      PGPASSWORD: vabobd_ci
+      PGDATABASE: vabobd_ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/main-backend/go.mod
+          cache: false
+
+      - name: Apply migrations
+        run: |
+          shopt -s nullglob
+          migrations=(supabase/migrations/*.sql)
+          if [ "${#migrations[@]}" -eq 0 ]; then
+            echo "No migrations yet (added in roadmap step 2)."
+            exit 0
+          fi
+          for file in "${migrations[@]}"; do
+            echo "Applying $file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+          done
+
+      - name: Run integration tests (tagged integration)
+        working-directory: apps/main-backend
+        run: go test -race -tags=integration -count=1 ./...

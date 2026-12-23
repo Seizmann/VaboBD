@@ -1,0 +1,3 @@
+-- Placeholder seed file.
+-- Seed categories and other starter data are added in roadmap step 2
+-- (categories from REQUIREMENT.md §6.1).
