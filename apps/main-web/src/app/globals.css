@@ -1,0 +1,366 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@500;600;700;800&display=swap");
+
+:root {
+  --cream: #f7f1e3;
+  --cream-2: #f5f0e6;
+  --green: #0a3d2c;
+  --green-2: #0e4d37;
+  --gold: #b08d4c;
+  --ink: #1b1814;
+  --muted: #8a7f6d;
+  --line: #e6ddcb;
+  --card: #ffffff;
+  --shadow: 0 2px 14px rgba(60, 45, 20, 0.07);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--cream);
+  color: var(--ink);
+  font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; text-decoration: none; }
+button { font-family: inherit; cursor: pointer; }
+
+.column { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+.page-main { padding-top: 8px; padding-bottom: 40px; }
+main.column { padding-bottom: 40px; }
+
+/* ---------- Header ---------- */
+.site-header { padding: 22px 0 0; }
+.header-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.site-title {
+  font-family: "Noto Serif Bengali", Georgia, serif;
+  font-size: 34px; font-weight: 700; letter-spacing: -0.5px; color: var(--ink);
+}
+.site-title .dot-top { color: var(--gold); }
+.header-auth { display: flex; align-items: center; gap: 10px; }
+.auth-login {
+  font-size: 14px; font-weight: 600; padding: 8px 16px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--line);
+}
+.auth-signup {
+  font-size: 14px; font-weight: 600; padding: 9px 18px; border-radius: 999px;
+  background: var(--green); color: #fff;
+}
+.main-nav {
+  margin-top: 16px; background: #fff; border-radius: 999px; box-shadow: var(--shadow);
+  display: flex; align-items: center; gap: 4px; padding: 6px;
+}
+.nav-link { font-size: 14px; font-weight: 500; padding: 8px 16px; border-radius: 999px; white-space: nowrap; }
+.nav-link.active { background: var(--green); color: #fff; font-weight: 600; }
+.nav-link:hover { background: var(--cream-2); }
+.nav-link.active:hover { background: var(--green-2); }
+.taka-circle {
+  margin-left: auto; width: 36px; height: 36px; border-radius: 50%; flex: none;
+  background: #f1e6cf; color: var(--ink); font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* ---------- CTA + Search ---------- */
+.cta-search { display: grid; gap: 16px; margin: 22px 0 8px; }
+.trainer-cta {
+  background: var(--green); color: #fff; border-radius: 18px;
+  padding: 20px 22px; font-size: 16px; font-weight: 600;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.trainer-cta .arrow {
+  width: 38px; height: 38px; border-radius: 50%; background: var(--gold); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none;
+}
+.search-box {
+  background: #fff; border-radius: 999px; box-shadow: var(--shadow);
+  display: flex; align-items: center; padding: 6px 6px 6px 22px; gap: 10px;
+}
+.search-box input {
+  flex: 1; border: none; outline: none; background: transparent;
+  font-family: inherit; font-size: 15px; color: var(--ink); min-width: 0;
+}
+.search-box input::placeholder { color: var(--muted); }
+.search-box button {
+  width: 48px; height: 48px; border-radius: 50%; border: none; flex: none;
+  background: var(--green); display: flex; align-items: center; justify-content: center;
+}
+.search-hint { color: var(--muted); font-size: 14px; margin: 14px 4px 0; }
+
+/* ---------- Sections ---------- */
+.section { margin-top: 34px; }
+.section-header {
+  font-family: "Noto Serif Bengali", Georgia, serif;
+  font-size: 23px; font-weight: 700; display: flex; align-items: center; gap: 12px;
+}
+.section-header::before {
+  content: ""; width: 4px; height: 24px; border-radius: 2px; background: var(--gold); flex: none;
+}
+.section-header::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.section-body { margin-top: 18px; }
+
+/* ---------- Post cards / rows ---------- */
+.post-list { display: grid; gap: 14px; }
+.post-row {
+  background: var(--card); border-radius: 20px; box-shadow: var(--shadow);
+  padding: 14px; display: flex; gap: 16px; align-items: center;
+}
+.post-row-thumb { flex: none; }
+.thumb {
+  width: 92px; height: 92px; border-radius: 16px; overflow: hidden; display: block;
+  position: relative;
+}
+.thumb svg { display: block; width: 100%; height: 100%; }
+.post-row-title {
+  font-family: "Noto Serif Bengali", Georgia, serif;
+  font-size: 17px; font-weight: 600; line-height: 1.45;
+}
+.post-row-meta { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.empty-state {
+  background: #fff; border-radius: 20px; box-shadow: var(--shadow);
+  padding: 28px; text-align: center; color: var(--muted);
+}
+
+/* Featured */
+.featured-grid { display: grid; gap: 14px; }
+.hero-card {
+  background: var(--card); border-radius: 24px; box-shadow: var(--shadow); padding: 14px;
+}
+.hero-thumb { border-radius: 18px; overflow: hidden; aspect-ratio: 16 / 9; }
+.hero-thumb svg { width: 100%; height: 100%; display: block; }
+.hero-title {
+  font-family: "Noto Serif Bengali", Georgia, serif;
+  font-size: 24px; font-weight: 700; line-height: 1.4; margin-top: 16px;
+}
+.featured-side { display: grid; gap: 14px; }
+.side-card { background: var(--card); border-radius: 24px; box-shadow: var(--shadow); padding: 14px; }
+.side-thumb { border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 7; }
+.side-thumb svg { width: 100%; height: 100%; display: block; }
+.side-title {
+  font-family: "Noto Serif Bengali", Georgia, serif;
+  font-size: 17px; font-weight: 600; line-height: 1.45; margin-top: 12px;
+}
+
+/* Hot + Recent two columns on desktop */
+.home-cols { display: grid; gap: 0 32px; }
+
+/* ---------- Categories (text only, no image/icon) ---------- */
+.category-list {
+  background: #fff; border-radius: 24px; box-shadow: var(--shadow);
+  padding: 6px 0; overflow: hidden;
+}
+.category-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 16px 20px; border-bottom: 1px solid var(--line);
+}
+.category-row:last-child { border-bottom: none; }
+.category-name {
+  flex: 1; font-family: "Noto Serif Bengali", Georgia, serif;
+  font-size: 16px; font-weight: 600;
+}
+.category-count {
+  background: var(--cream-2); color: var(--muted); font-size: 13px; font-weight: 600;
+  padding: 4px 12px; border-radius: 999px;
+}
+.category-arrow { color: var(--gold); font-size: 20px; line-height: 1; }
+
+/* ---------- Buttons / pagination ---------- */
+.load-more {
+  display: block; margin: 26px auto 0; background: var(--green); color: #fff;
+  border: none; border-radius: 999px; padding: 13px 34px; font-size: 15px; font-weight: 600;
+}
+.pagination { display: flex; gap: 8px; justify-content: center; margin-top: 26px; flex-wrap: wrap; }
+.page-btn {
+  background: #fff; border: 1px solid var(--line); border-radius: 999px;
+  padding: 9px 18px; font-size: 14px; font-weight: 600;
+}
+.page-btn.active { background: var(--green); color: #fff; border-color: var(--green); }
+.primary-btn {
+  width: 100%; background: var(--green); color: #fff; border: none;
+  border-radius: 999px; padding: 15px; font-size: 16px; font-weight: 700; margin-top: 6px;
+}
+.primary-btn:hover { background: var(--green-2); }
+.cta-btn {
+  display: block; width: 100%; background: var(--green); color: #fff; border: none;
+  border-radius: 999px; padding: 15px; font-size: 16px; font-weight: 700; margin: 22px 0;
+}
+
+/* ---------- Single post ---------- */
+.post-box { margin-top: 26px; }
+.post-category {
+  display: inline-block; background: #f1e6cf; color: #7a5f2e; font-size: 13px; font-weight: 600;
+  padding: 5px 14px; border-radius: 999px;
+}
+.post-category a { color: inherit; }
+.post-title {
+  font-family: "Noto Serif Bengali", Georgia, serif;
+  font-size: 30px; font-weight: 700; line-height: 1.4; margin-top: 16px;
+}
+.post-meta { display: flex; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+.post-meta .meta-text { font-size: 14px; }
+.post-meta .meta-sub { color: var(--muted); font-size: 13px; }
+.avatar {
+  border-radius: 50%; color: #fff; font-weight: 700; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.body-text { font-size: 16.5px; line-height: 1.85; margin-top: 22px; }
+.body-text p { margin-bottom: 16px; }
+.body-text h2 {
+  font-family: "Noto Serif Bengali", Georgia, serif;
+  font-size: 21px; margin: 26px 0 12px;
+}
+.body-text ol, .body-text ul { margin: 0 0 16px 22px; }
+.body-text li { margin-bottom: 8px; }
+.body-text a { color: var(--green); font-weight: 600; text-decoration: underline; }
+.post-image { margin: 22px 0; }
+.post-image svg { border-radius: 18px; display: block; }
+.post-image figcaption { color: var(--muted); font-size: 13px; text-align: center; margin-top: 8px; }
+.callout-box {
+  background: var(--cream-2); border: 1px solid var(--line); border-radius: 18px;
+  padding: 18px 20px; margin: 22px 0;
+}
+.callout-box h3 { font-family: "Noto Serif Bengali", Georgia, serif; margin-bottom: 8px; }
+.post-actions { display: flex; gap: 12px; align-items: center; margin-top: 26px; flex-wrap: wrap; }
+.like-btn {
+  display: inline-flex; align-items: center; gap: 8px; background: #fff;
+  border: 1px solid var(--line); border-radius: 999px; padding: 10px 20px;
+  font-size: 14px; font-weight: 600;
+}
+.report-link {
+  background: #fff; border: 1px solid var(--line); border-radius: 999px;
+  padding: 10px 20px; font-size: 14px; font-weight: 600;
+}
+.share-row { display: flex; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap; font-size: 14px; }
+.share-btn {
+  background: #f1e6cf; border: none; border-radius: 999px; padding: 8px 18px;
+  font-size: 13.5px; font-weight: 600;
+}
+.author-card {
+  background: var(--green); color: #fff; border-radius: 20px; padding: 20px;
+  display: flex; gap: 16px; margin-top: 28px; align-items: flex-start;
+}
+.author-card a { font-family: "Noto Serif Bengali", Georgia, serif; font-size: 18px; font-weight: 700; }
+.author-card p { font-size: 14px; line-height: 1.7; opacity: 0.92; margin-top: 4px; }
+.role-badge {
+  background: var(--gold); color: #fff; font-size: 11.5px; font-weight: 700;
+  padding: 3px 10px; border-radius: 999px; margin-left: 10px; vertical-align: middle;
+}
+
+/* Comments */
+.comment {
+  background: #fff; border-radius: 20px; box-shadow: var(--shadow);
+  padding: 18px; display: flex; gap: 14px; margin-bottom: 14px;
+}
+.comment-main { flex: 1; min-width: 0; }
+.comment-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.comment-name { font-family: "Noto Serif Bengali", Georgia, serif; font-weight: 700; font-size: 15.5px; }
+.author-badge {
+  background: #f1e6cf; color: #7a5f2e; font-size: 11.5px; font-weight: 700;
+  padding: 2px 10px; border-radius: 999px;
+}
+.comment-time { color: var(--muted); font-size: 12.5px; width: 100%; }
+.comment-body { font-size: 15px; line-height: 1.75; margin-top: 6px; }
+.reply-link { background: none; border: none; color: var(--green); font-weight: 700; font-size: 13.5px; margin-top: 8px; padding: 0; }
+.comment-form {
+  background: #fff; border-radius: 20px; box-shadow: var(--shadow); padding: 18px; margin-top: 6px;
+}
+.comment-form textarea {
+  width: 100%; min-height: 96px; border: 1px solid var(--line); border-radius: 14px;
+  padding: 14px; font-family: inherit; font-size: 15px; resize: vertical; outline: none;
+  background: var(--cream-2);
+}
+
+/* ---------- Forms / profile / stubs ---------- */
+.box-pad {
+  background: #fff; border-radius: 24px; box-shadow: var(--shadow); padding: 26px 24px;
+}
+.form-field { margin-bottom: 18px; }
+.form-field label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.form-field input, .form-field select, .form-field textarea {
+  width: 100%; border: 1px solid var(--line); border-radius: 14px; padding: 13px 16px;
+  font-family: inherit; font-size: 15px; outline: none; background: var(--cream-2);
+}
+.form-field textarea { min-height: 160px; resize: vertical; }
+.form-field input:focus, .form-field select:focus, .form-field textarea:focus {
+  border-color: var(--gold); background: #fff;
+}
+.upload-box {
+  border: 2px dashed var(--line); border-radius: 16px; padding: 28px; text-align: center;
+  color: var(--muted); font-size: 14.5px; background: var(--cream-2);
+}
+.form-alt { text-align: center; font-size: 14.5px; margin-top: 18px; }
+.form-alt a { color: var(--green); font-weight: 700; }
+.form-note { color: var(--green); font-size: 14px; margin-top: 14px; text-align: center; }
+.profile-head {
+  background: #fff; border-radius: 24px; box-shadow: var(--shadow);
+  padding: 30px 24px; text-align: center;
+}
+.profile-head h1 {
+  font-family: "Noto Serif Bengali", Georgia, serif; font-size: 26px; margin-top: 14px;
+}
+.profile-bio { color: #55483a; line-height: 1.8; margin: 10px auto 0; max-width: 520px; font-size: 15px; }
+.profile-stats { display: flex; justify-content: center; gap: 40px; margin-top: 22px; }
+.profile-stats div { display: flex; flex-direction: column; }
+.profile-stats b { font-size: 20px; font-family: "Noto Serif Bengali", Georgia, serif; }
+.profile-stats span { color: var(--muted); font-size: 13px; }
+
+/* ---------- Footer ---------- */
+.site-footer { margin-top: 20px; }
+.footer-box {
+  background: #171310; color: #e9e0cd; border-radius: 36px 36px 0 0;
+  text-align: center; padding: 44px 20px 34px;
+}
+.footer-logo {
+  font-family: "Noto Serif Bengali", Georgia, serif; font-size: 30px; font-weight: 700; color: #fff;
+}
+.footer-logo .dot-top { color: var(--gold); }
+.footer-links { display: flex; justify-content: center; gap: 28px; margin-top: 18px; flex-wrap: wrap; font-size: 14.5px; }
+.footer-box hr { border: none; border-top: 1px solid #3a3126; margin: 26px auto 18px; max-width: 420px; }
+.footer-box p { color: #9b8d74; font-size: 13px; }
+
+/* ---------- Desktop ---------- */
+@media (min-width: 860px) {
+  .site-title { font-size: 40px; }
+  .cta-search { grid-template-columns: 1fr 1fr; align-items: stretch; }
+  .search-box { align-self: center; }
+  .featured-grid { grid-template-columns: 1.55fr 1fr; align-items: start; }
+  .home-cols { grid-template-columns: 1fr 1fr; }
+  .post-title { font-size: 36px; }
+  .category-list.two-col { display: grid; grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  .column { padding: 0 16px; }
+  .site-title { font-size: 28px; }
+  .nav-link { padding: 8px 12px; font-size: 13.5px; }
+  .nav-write { display: none; }
+  .thumb { width: 84px; height: 84px; }
+  .post-title { font-size: 26px; }
+}
+
+/* Production additions (step 7) */
+body{font-family:var(--font-sans),"Noto Sans Bengali",system-ui,sans-serif}
+.site-title,.section-header,.post-row-title,.hero-title,.side-title,.category-name,.post-title,.author-card a,.footer-logo,.profile-head h1,.body-text h2{font-family:var(--font-serif),"Noto Serif Bengali",Georgia,serif}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.thumb img,.hero-thumb img,.side-thumb img,.post-hero img{width:100%;height:100%;object-fit:cover;display:block}
+.post-hero{border-radius:20px;overflow:hidden;aspect-ratio:16/9;margin-top:22px}
+.post-row-main{min-width:0}.post-excerpt{color:#55483a;font-size:14px;line-height:1.6;margin-top:5px}
+.ai-label{display:inline-block;background:var(--green);color:#fff;font-size:12.5px;font-weight:600;padding:5px 12px;border-radius:999px;margin-left:8px}
+.tag-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
+.tag-chip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13.5px;font-weight:600}
+.form-error{background:#fdecec;color:#8c1d18;border-radius:14px;padding:13px 16px;font-size:14.5px;margin-bottom:16px}
+.form-success{background:#e6f4ec;color:var(--green);border-radius:14px;padding:13px 16px;font-size:14.5px;margin-bottom:16px}
+.google-btn{display:block;text-align:center;background:#fff;border:1px solid var(--line);border-radius:999px;padding:14px;font-weight:700;margin-top:14px}
+.auth-card{max-width:520px;margin:30px auto 0}
+.page-title{font-family:var(--font-serif),serif;font-size:30px;margin:28px 0 18px}
+.block-quote{border-left:4px solid var(--gold);background:#fff;border-radius:0 18px 18px 0;padding:18px 22px;margin:22px 0;font-size:17px;line-height:1.8}
+.block-code{background:#171310;color:#f1e6cf;border-radius:16px;padding:18px;overflow:auto;margin:22px 0;font-size:14px;line-height:1.6}
+.block-warning{background:#fdf3e0;border:1px solid #ecd9ae;border-radius:18px;padding:18px 20px;margin:22px 0}
+.block-table{width:100%;border-collapse:collapse;background:#fff;border-radius:16px;overflow:hidden;margin:22px 0}
+.block-table th,.block-table td{border:1px solid var(--line);padding:11px 14px;text-align:left;font-size:14.5px}
+.block-btn{display:inline-block;background:var(--green);color:#fff;border-radius:999px;padding:13px 28px;font-weight:700;margin:14px 0}
+.block-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:22px 0}
+.block-gallery img{width:100%;border-radius:16px;display:block}
+details.block-details{background:#fff;border-radius:16px;padding:16px 20px;margin:16px 0;box-shadow:var(--shadow)}
+details.block-details summary{font-weight:700;cursor:pointer}
+.timeline{border-left:3px solid var(--gold);margin:22px 0 22px 8px;padding-left:22px;display:grid;gap:18px}
+.timeline-step b{display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
