@@ -4,7 +4,6 @@ package db
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,14 +37,16 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("create database pool: %w", err)
+		// Do not wrap: driver errors can include connection details.
+		return nil, errors.New("database pool creation failed")
 	}
 
 	pingCtx, cancel := context.WithTimeout(ctx, startupPingTimeout)
 	defer cancel()
 	if err := pool.Ping(pingCtx); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("database ping failed: %w", err)
+		// Do not wrap: pgx connection errors can include host/user details.
+		return nil, errors.New("database unreachable")
 	}
 	return pool, nil
 }

@@ -1,16 +1,19 @@
 # Production compose for the VaboBD backend on the home server
 # (REQUIREMENT.md §15.1). Run through infra/deploy.sh so .env is validated and
-# the image tag is pinned. The port is bound to loopback only: public traffic
-# arrives through Cloudflare Tunnel, never a public port.
+# the image reference is pinned. The port is bound to loopback only: public
+# traffic arrives through Cloudflare Tunnel, never a public port.
 
 name: vabobd
 
 services:
   backend:
-    image: ${BACKEND_IMAGE:-ghcr.io/seizmann/vabobd-backend}:${BACKEND_TAG:-latest}
+    image: ${BACKEND_IMAGE_REF:-ghcr.io/seizmann/vabobd-backend:latest}
     restart: unless-stopped
-    env_file:
-      - ../.env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      PORT: ${PORT:-}
+      BASE_URL: ${BASE_URL:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
     ports:
       - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
     healthcheck:
@@ -31,7 +34,7 @@ services:
         max-file: "3"
 
   cloudflared:
-    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.12.2}
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:

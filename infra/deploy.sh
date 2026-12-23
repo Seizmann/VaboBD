@@ -106,11 +106,29 @@ wait_for_health() {
   return 1
 }
 
+resolve_image_ref() {
+  local ref="$1" raw digest image_id
+  raw="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref")" \
+    || die "could not inspect image $ref"
+  digest="$(printf '%s\n' "$raw" | awk -v p="${IMAGE_REPO}@" 'index($0, p) == 1 && length($0) > length(p) { print; exit }')"
+  if [[ -n "$digest" ]]; then
+    printf '%s\n' "$digest"
+    return 0
+  fi
+  image_id="$(docker image inspect --format '{{.Id}}' "$ref")" \
+    || die "could not resolve image ID for $ref"
+  [[ -n "$image_id" ]] || die "could not resolve immutable image reference for $ref"
+  printf '%s\n' "$image_id"
+}
+
 compose_up() {
   local image="$1"
-  local repo="${image%:*}" tag="${image##*:}"
-  BACKEND_IMAGE="$repo" BACKEND_TAG="$tag" \
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build backend cloudflared
+  BACKEND_IMAGE_REF="$image" \
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build --pull missing backend cloudflared
+}
+
+compose_stop_services() {
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" rm -sf backend cloudflared
 }
 
 deploy_with_rollback() {
@@ -121,13 +139,18 @@ deploy_with_rollback() {
 
   if ! compose_up "$target" || ! wait_for_health; then
     echo "error: deployment of $target failed health check" >&2
-    if [[ -n "$old_current" && "$old_current" != "$target" ]]; then
+    if [[ -z "$old_current" ]]; then
+      echo "no previous image recorded; stopping and removing backend and cloudflared" >&2
+      compose_stop_services || echo "error: failed to stop/remove services after failed first deploy" >&2
+    elif [[ "$old_current" != "$target" ]]; then
       echo "rolling back to $old_current" >&2
       if compose_up "$old_current" && wait_for_health; then
         echo "rolled back to $old_current" >&2
       else
-        echo "error: rollback to $old_current also failed health check" >&2
+        echo "error: rollback to $old_current also failed health check; deploy state was not updated and service may be unhealthy" >&2
       fi
+    else
+      echo "error: failed target matches recorded current image $old_current; deploy state was not updated" >&2
     fi
     exit 1
   fi
@@ -141,18 +164,19 @@ deploy_with_rollback() {
 }
 
 cmd_pull() {
-  local tag="${1:-latest}" image
+  local tag="${1:-latest}" image image_ref
   validate_env
   acquire_lock
   image="$IMAGE_REPO:$tag"
   docker pull "$image"
-  deploy_with_rollback "$image"
+  image_ref="$(resolve_image_ref "$image")"
+  deploy_with_rollback "$image_ref"
 }
 
 cmd_build() {
   validate_env
   acquire_lock
-  local image commit
+  local image image_ref commit
   image="$IMAGE_REPO:local-$(date -u +%Y%m%dT%H%M%SZ)"
   commit="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
   docker build \
@@ -160,7 +184,8 @@ cmd_build() {
     --build-arg "COMMIT=$commit" \
     -t "$image" \
     "$ROOT/apps/main-backend"
-  deploy_with_rollback "$image"
+  image_ref="$(resolve_image_ref "$image")"
+  deploy_with_rollback "$image_ref"
 }
 
 cmd_rollback() {
@@ -171,7 +196,7 @@ cmd_rollback() {
   previous="$(state_value PREVIOUS_IMAGE)"
   [[ -n "$previous" ]] || die "no previous image recorded in $STATE_FILE"
   if ! compose_up "$previous" || ! wait_for_health; then
-    die "rollback to $previous failed health check"
+    die "rollback to $previous failed health check; deploy state was not updated and service may be unhealthy"
   fi
   write_state "$previous" "$current"
   echo "rolled back to $previous"

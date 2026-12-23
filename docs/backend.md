@@ -55,7 +55,9 @@ headers, tokens, query strings, and `DATABASE_URL` are never logged.
 
 Loaded from the environment at startup and validated fail-fast. Errors name the
 variable (never its value). Future-step secrets (Google, Brevo, R2/B2, payout
-key, internal token) are intentionally **not** required yet.
+key, internal token) are intentionally **not** required yet and are not passed
+into the `backend` container by `infra/docker-compose.yml` until code needs
+them.
 
 | Variable | Required now | Format | Notes |
 |---|---|---|---|
@@ -63,12 +65,14 @@ key, internal token) are intentionally **not** required yet.
 | `PORT` | yes | integer 1–65535 | HTTP listen port (8080 in Docker). |
 | `BASE_URL` | yes | absolute `http(s)` URL | Public API base (`https://api.vabobd.top`); trailing slash trimmed. |
 | `ALLOWED_ORIGINS` | yes | comma-separated origins | CORS allowlist with credentials. Wildcards are rejected. Production: `https://vabobd.top,https://officia.vabobd.top`. Localhost origins only when explicitly listed for development. |
-| `CLOUDFLARE_TUNNEL_TOKEN` | used by compose | token | Cloudflare Tunnel token for the `cloudflared` container, not the Go process. |
+| `CLOUDFLARE_TUNNEL_TOKEN` | used by compose (`cloudflared` only) | token | Cloudflare Tunnel token passed only to the `cloudflared` container, never to `backend`. |
 
 `PORT` 8080 and the database settings in `internal/db/db.go` (max 10
 connections, 5s connect timeout, 30m max lifetime, simple query protocol) are
-chosen for the Supabase connection pooler. Startup fails clearly if the initial
-database ping fails; the pool is closed on SIGTERM/SIGINT graceful shutdown.
+chosen for the Supabase connection pooler. Startup fails with a generic error
+(`invalid DATABASE_URL`, `database pool creation failed`, or
+`database unreachable`) without wrapping raw driver/connection details; the pool
+is closed on SIGTERM/SIGINT graceful shutdown.
 
 ## Local run
 

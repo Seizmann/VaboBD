@@ -12,10 +12,14 @@ Covers the home-server Docker setup, both deployment paths (`pull` and
   `restart: unless-stopped`, healthcheck via `/app/server healthcheck`
   (`/healthz`), CPU/memory limits so it cannot starve the portfolio backend or
   Pi-hole. Its image is
-  `${BACKEND_IMAGE:-ghcr.io/seizmann/vabobd-backend}:${BACKEND_TAG:-latest}`;
-  the deploy script pins the tag.
-- **cloudflared** — runs the Cloudflare Tunnel with
-  `CLOUDFLARE_TUNNEL_TOKEN` and routes `api.vabobd.top` to
+  `${BACKEND_IMAGE_REF:-ghcr.io/seizmann/vabobd-backend:latest}`; the deploy
+  script passes an immutable image digest (for `pull`) or image ID (for
+  `build`). Only `DATABASE_URL`, `PORT`, `BASE_URL`, and `ALLOWED_ORIGINS` are
+  passed into the `backend` container environment (interpolated from `.env` via
+  `--env-file`).
+- **cloudflared** — pinned to `cloudflare/cloudflared:2026.12.2` (overridable
+  via `CLOUDFLARED_IMAGE`), runs the Cloudflare Tunnel with only
+  `CLOUDFLARE_TUNNEL_TOKEN` in its environment, and routes `api.vabobd.top` to
   `http://backend:8080` (configure the public hostname in the Cloudflare
   dashboard). No router ports are opened.
 
@@ -36,7 +40,10 @@ tag. Pull requests never push images.
   before touching the running container. It prints only the variable names,
   never values.
 - `infra/.deploy-state` (gitignored) records `CURRENT_IMAGE`,
-  `PREVIOUS_IMAGE`, and `DEPLOYED_AT` for rollback and status.
+  `PREVIOUS_IMAGE`, and `DEPLOYED_AT` for rollback and status. Image values are
+  immutable references: registry digests (`<repo>@sha256:...`) for `pull`, or
+  image IDs (`sha256:...`) for `build` (or when no matching repo digest
+  exists).
 - `infra/.deploy.lock` (gitignored) prevents concurrent deploys via `flock`.
 
 GHCR is a private package by default. On the home server either log in once
@@ -68,11 +75,24 @@ git pull --ff-only
 ./infra/deploy.sh pull <commit-sha> # specific version
 ```
 
-`pull` validates `.env`, takes the deploy lock, pulls the image, recreates
-`backend` and `cloudflared`, then waits for `http://127.0.0.1:${PORT}/readyz`.
-If health does not pass within the retry window, it automatically re-deploys
-the previously recorded image and exits non-zero. On success it records the new
-current/previous image and timestamp.
+`pull` validates `.env`, takes the deploy lock, pulls the image, resolves its
+immutable registry digest (falling back to image ID if no matching repo digest
+exists), recreates `backend` and `cloudflared` (`--no-build --pull missing`),
+then waits for `http://127.0.0.1:${PORT}/readyz`. If health does not pass within
+the retry window:
+
+- On a first deploy (no `CURRENT_IMAGE` recorded), the script stops and removes
+  `backend` and `cloudflared`, leaves no success state written, and exits
+  non-zero.
+- On a subsequent deploy where `CURRENT_IMAGE` differs from the target, it
+  automatically re-deploys `CURRENT_IMAGE` and exits non-zero. If rollback
+  health also fails, it reports the failure plainly and does not update
+  `infra/.deploy-state`.
+- If the failed target matches the recorded `CURRENT_IMAGE`, it reports that
+  without updating `infra/.deploy-state` and exits non-zero.
+
+On success it records the new current/previous immutable image reference and
+timestamp.
 
 ## Deploy — fallback path (`build`)
 
@@ -84,8 +104,11 @@ cd /opt/VaboBD
 ```
 
 Builds `apps/main-backend` locally on the home server, tags it
-`ghcr.io/seizmann/vabobd-backend:local-<UTC timestamp>`, and runs the same
-health-checked deploy with automatic rollback.
+`ghcr.io/seizmann/vabobd-backend:local-<UTC timestamp>`, resolves its immutable
+image ID (or matching repo digest if present), and runs the same health-checked
+deploy with automatic rollback. Keep local images until they are no longer
+needed for rollback, since pruning removes `sha256:...` IDs that cannot be
+re-pulled from GHCR.
 
 ## Rollback
 
@@ -94,8 +117,9 @@ health-checked deploy with automatic rollback.
 ```
 
 Redeploys `PREVIOUS_IMAGE` from `infra/.deploy-state`, waits for `/readyz`, and
-swaps current/previous so a rollback can itself be undone. Fails non-zero if no
-previous image exists or health does not pass.
+swaps current/previous so a rollback can itself be undone. Fails non-zero
+without updating `infra/.deploy-state` if no previous image exists or health
+does not pass.
 
 ## Status and logs
 
@@ -111,9 +135,13 @@ previous image exists or health does not pass.
 - **Missing variable error** — lists variable names missing from `.env`; add
   them without sharing values.
 - **Startup failure in logs** — the process fails fast on invalid config or a
-  failed startup database ping. The log names the failing variable or database
-  error; it never prints `DATABASE_URL` or tokens.
-- **Health fails after deploy** — the script already rolled back; check
+  failed database startup. Errors are generic (`invalid DATABASE_URL`,
+  `database pool creation failed`, `database unreachable`) and never print
+  `DATABASE_URL`, host/user/password details, or tokens.
+- **Health fails after deploy** — on a first deploy, `backend` and `cloudflared`
+  are stopped and removed and no deploy state is written; on a subsequent
+  deploy, the script rolls back automatically (if rollback also fails, it says
+  so plainly and leaves `infra/.deploy-state` unchanged). Check
   `./infra/deploy.sh logs` and `/readyz` (database reachable and migrated).
 - **Tunnel not routing** — confirm `CLOUDFLARE_TUNNEL_TOKEN` belongs to the
   tunnel whose public hostname points at `http://backend:8080`, and check
