@@ -36,7 +36,8 @@ GitHub branch protection for `main` (require a PR, require CI checks, require at
 ### Architecture and boundaries
 
 - Monorepo with pnpm workspace and exactly four apps in v1: `apps/main-web`, `apps/admin`, `apps/main-backend`, `apps/mcp`.
-- Stack: Next.js (App Router) + TypeScript for `main-web` and `admin`; Go + Fiber with `pgx` + `sqlc` for `main-backend`; TypeScript (Node.js) for `mcp`; Supabase PostgreSQL only; Cloudflare R2 primary and Backblaze B2 archive storage; Brevo transactional email.
+- Stack: Next.js (App Router) + TypeScript for `main-web`; Go + Fiber with `pgx` + `sqlc` for `main-backend`; TypeScript (Node.js) for `mcp`; Supabase PostgreSQL only; Cloudflare R2 primary and Backblaze B2 archive storage; Brevo transactional email.
+- Stack (`apps/admin`) **[DECISION, owner 2026-12-23]**: React + Vite + TypeScript client-side SPA, built to static files (`dist/`) and served from Vercel with SPA fallback rewrites and `noindex`.
 - **Database access belongs to the Go backend only.** The backend env contains only `DATABASE_URL` for the database. No Supabase anon key or service-role key anywhere. Frontend, admin, and MCP hold **no** database credentials.
 - **Auth is fully custom in Go.** Supabase Auth is not used; Supabase is the database only.
 - **MCP works through the backend internal API only.** It never touches the database directly and must never access wallet, payouts, Vabna rate changes, user bans, or deleting other users' posts.

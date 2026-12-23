@@ -17,7 +17,7 @@ VaboBD ([vabobd.top](https://vabobd.top)) is a Bangla community blogging platfor
 | Layer | Choice |
 |---|---|
 | Main web | Next.js (App Router) + TypeScript — Vercel — `vabobd.top` |
-| Admin panel | Next.js + TypeScript — Vercel — `officia.vabobd.top` |
+| Admin panel | React + Vite + TypeScript (SPA) — Vercel (static) — `officia.vabobd.top` |
 | Backend API | Go + Fiber, `pgx` + `sqlc` — home server, Docker + Cloudflare Tunnel — `api.vabobd.top` |
 | MCP server | TypeScript (Node.js) — Manufact — `mcp.vabobd.top` |
 | Database | Supabase PostgreSQL (database only; auth is custom in Go) |
@@ -29,7 +29,7 @@ VaboBD ([vabobd.top](https://vabobd.top)) is a Bangla community blogging platfor
 ```text
 apps/
   main-web/       Next.js public site
-  admin/          Next.js admin panel
+  admin/          React + Vite admin panel (SPA, builds to dist/)
   main-backend/   Go API, Docker, sqlc
   mcp/            TypeScript MCP server
 packages/

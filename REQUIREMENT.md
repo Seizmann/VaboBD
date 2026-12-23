@@ -46,7 +46,7 @@ Brand line: **“তোমার প্রতিটা ভাবনার মূ
 | Layer | Choice | Hosting | Domain |
 |---|---|---|---|
 | Main web | Next.js (App Router) + TypeScript | Vercel | `vabobd.top` |
-| Admin panel | Next.js + TypeScript | Vercel | `officia.vabobd.top` (spelling is intentional) |
+| Admin panel | React + Vite + TypeScript (SPA) **[DECISION]** | Vercel (static) | `officia.vabobd.top` (spelling is intentional) |
 | Backend API | Go + Fiber, `pgx` + `sqlc` | Owner's home server, Docker + Cloudflare Tunnel | `api.vabobd.top` |
 | MCP server | TypeScript (Node.js) | Manufact | `mcp.vabobd.top` |
 | Database | Supabase PostgreSQL only | Supabase (Singapore region [DEFAULT]) | — |
@@ -57,6 +57,8 @@ Brand line: **“তোমার প্রতিটা ভাবনার মূ
 Rules:
 
 - **[DECISION]** Monorepo, pnpm workspace, exactly four apps in v1: `apps/main-web`, `apps/admin`, `apps/main-backend`, `apps/mcp`.
+- **[DECISION]** Admin panel (`apps/admin`) is a React + Vite + TypeScript client-side SPA (owner decision, 2026-12-23), served as static files from Vercel with SPA fallback rewrites; see §13.
+- **[DECISION]** `apps/main-web` remains Next.js (App Router) + TypeScript.
 - **[DECISION]** Fully custom auth in Go. **Not** Supabase Auth. Supabase is the database only.
 - **[DECISION]** Backend env contains only `DATABASE_URL` for the database. No Supabase anon key, no service-role key anywhere in any app. Frontend/admin/MCP hold **no** database credentials at all.
 - **[DECISION]** MCP works through the backend internal API. It never touches the database directly.
@@ -88,7 +90,7 @@ VaboBD/
 ├── apps/
 │   ├── main-web/              # Next.js · Vercel · vabobd.top
 │   │   └── src/{app,components,lib}
-│   ├── admin/                 # Next.js · Vercel · officia.vabobd.top
+│   ├── admin/                 # React + Vite SPA · Vercel · officia.vabobd.top
 │   │   └── src/{app,components,lib}
 │   ├── main-backend/          # Go · Fiber · home server · api.vabobd.top
 │   │   ├── cmd/server/
@@ -368,6 +370,8 @@ Money rules: integer smallest-unit accounting only, never floats; earning only f
 
 `apps/admin`, Vercel, `officia.vabobd.top`. Separate app so public users never download admin code.
 
+**Stack [DECISION]:** `apps/admin` is a React + Vite + TypeScript client-side SPA (owner decision, 2026-12-23). The admin panel needs no SSR/SEO. It is built to static files (`dist/`), served from Vercel with SPA fallback rewrites (every route serves `index.html`), and marked `noindex`. It uses the shared session cookie on `.vabobd.top`; API calls are sent with credentials plus the same CSRF Origin checks as the rest of the app, and authorization stays enforced in Go. Shared `packages/ui`, `packages/blocks`, and `packages/api-client` apply to admin as well. No database or storage secrets in the admin environment.
+
 [DEFAULT] Sections: dashboard (today's posts/users/views, pending review, payout requests, storage usage); moderation (approve/reject with reason, reports, comment hide, featured selection); users (trust level, Trainer applications, suspend/ban); Vabna/payout (rate changes with history, payout approval + transaction ID, ledger inspection); settings (trust thresholds, daily limits, earning rate, hold, minimum payout, valid-view seconds, AI daily limit, MCP emergency switch); search insight (zero-result searches); system (backend health, backup status, email queue, audit log).
 
 [DEFAULT] Security: mandatory 2FA for admin/moderator; moderators cannot touch money/rates; every important action audit-logged.
@@ -427,7 +431,8 @@ Terms of Service, Privacy Policy (including valid-view hashed signals and cookie
 
 Backend (home server `.env` only): `DATABASE_URL`, `PORT`, `BASE_URL`, `COOKIE_DOMAIN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TURNSTILE_SECRET_KEY`, `BREVO_API_KEY`, `EMAIL_FROM`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET`, `PAYOUT_ENCRYPTION_KEY`, `INTERNAL_API_TOKEN` (MCP → backend), `MCP_OAUTH_*` as needed.
 
-Main web / admin (Vercel): `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, analytics IDs. **No database or storage secrets.**
+Main web (Vercel, Next.js): `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `NEXT_PUBLIC_ANALYTICS_ID`. **No database or storage secrets.**
+Admin (Vercel, React + Vite SPA): `VITE_API_BASE_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_ANALYTICS_ID`. **No database or storage secrets.**
 
 MCP (Manufact): `BACKEND_INTERNAL_API_URL`, `INTERNAL_API_TOKEN`, OAuth configuration. **No database credential.**
 
@@ -470,7 +475,7 @@ Unit (earning math, valid view, slug, block validation — the bulk), integratio
 
 ### 17.1 Owner setup checklist (during implementation)
 
-Supabase project (Singapore region); Vercel projects for `main-web` and `admin`; Manufact project for `mcp`; DNS for `vabobd.top`, `api`, `officia`, `mcp`, and the image subdomain; Google OAuth credentials; new Brevo API key + domain verification (SPF/DKIM/DMARC); R2 bucket + CDN domain; B2 bucket; GitHub branch protection on `main`; home-server `.env` and Cloudflare Tunnel.
+Supabase project (Singapore region); Vercel projects for `main-web` and `admin` (admin deployed as a static Vite build with SPA fallback rewrites); Manufact project for `mcp`; DNS for `vabobd.top`, `api`, `officia`, `mcp`, and the image subdomain; Google OAuth credentials; new Brevo API key + domain verification (SPF/DKIM/DMARC); R2 bucket + CDN domain; B2 bucket; GitHub branch protection on `main`; home-server `.env` and Cloudflare Tunnel.
 
 ---
 

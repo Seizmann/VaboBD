@@ -2,5 +2,5 @@
   "name": "@vabobd/admin",
   "version": "0.0.0",
   "private": true,
-  "description": "VaboBD admin panel (Next.js) — implemented in roadmap step 10"
+  "description": "VaboBD admin panel (React + Vite + TypeScript SPA) — implemented in roadmap step 10"
 }
