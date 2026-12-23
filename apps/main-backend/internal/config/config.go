@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/url"
 	"os"
@@ -16,6 +17,13 @@ type Config struct {
 	Port           int
 	BaseURL        string
 	AllowedOrigins []string
+	// AuthEncryptionKey is 32 bytes, decoded from base64 AUTH_ENCRYPTION_KEY.
+	// It encrypts TOTP secrets and keys the IP hash and cookie signing.
+	AuthEncryptionKey  []byte
+	CookieDomain       string // optional; empty = host-only cookie
+	GoogleClientID     string // optional pair with GoogleClientSecret
+	GoogleClientSecret string
+	TurnstileSecretKey string // optional; signup Turnstile enforced only when set
 }
 
 // Load reads the required environment variables and fails fast on missing or
@@ -58,6 +66,28 @@ func Load() (Config, error) {
 	} else {
 		cfg.AllowedOrigins = origins
 	}
+
+	authKeyRaw := strings.TrimSpace(os.Getenv("AUTH_ENCRYPTION_KEY"))
+	if authKeyRaw == "" {
+		errs = append(errs, "AUTH_ENCRYPTION_KEY is required (base64-encoded 32 bytes; generate with: openssl rand -base64 32)")
+	} else if key, err := base64.StdEncoding.DecodeString(authKeyRaw); err != nil || len(key) != 32 {
+		errs = append(errs, "AUTH_ENCRYPTION_KEY must be base64-encoded 32 bytes (generate with: openssl rand -base64 32)")
+	} else {
+		cfg.AuthEncryptionKey = key
+	}
+
+	cfg.CookieDomain = strings.TrimSpace(os.Getenv("COOKIE_DOMAIN"))
+	if cfg.CookieDomain != "" && (strings.ContainsAny(cfg.CookieDomain, "/: \t") || !strings.Contains(cfg.CookieDomain, ".")) {
+		errs = append(errs, "COOKIE_DOMAIN must be a bare domain like .vabobd.top")
+	}
+
+	cfg.GoogleClientID = strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID"))
+	cfg.GoogleClientSecret = strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET"))
+	if (cfg.GoogleClientID == "") != (cfg.GoogleClientSecret == "") {
+		errs = append(errs, "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together or both left unset")
+	}
+
+	cfg.TurnstileSecretKey = strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY"))
 
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %s", strings.Join(errs, "; "))

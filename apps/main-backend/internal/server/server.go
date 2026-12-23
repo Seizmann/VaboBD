@@ -15,6 +15,9 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/helmet"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/buildinfo"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
 )
@@ -50,7 +53,17 @@ type healthResponse struct {
 }
 
 // New builds the Fiber application with middleware, routes, and error handling.
-func New(cfg config.Config, db Pinger, logger *slog.Logger) *fiber.App {
+func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) *fiber.App {
+	var pinger Pinger
+	var authSvc *auth.Service
+	if pool != nil {
+		pinger = pool
+		authSvc = auth.NewService(cfg, pool)
+	}
+	return newApp(cfg, pinger, authSvc, logger)
+}
+
+func newApp(cfg config.Config, db Pinger, authSvc *auth.Service, logger *slog.Logger) *fiber.App {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -82,6 +95,9 @@ func New(cfg config.Config, db Pinger, logger *slog.Logger) *fiber.App {
 	app.Get("/healthz", healthz)
 	app.Get("/readyz", readyz(db))
 	app.Get("/api/v1/health", apiHealth)
+	if authSvc != nil {
+		authSvc.Register(app)
+	}
 
 	return app
 }
