@@ -1,0 +1,109 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func setValidEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("DATABASE_URL", "postgres://vabobd:secret@localhost:5432/vabobd?sslmode=disable")
+	t.Setenv("PORT", "8080")
+	t.Setenv("BASE_URL", "https://api.vabobd.top")
+	t.Setenv("ALLOWED_ORIGINS", "https://vabobd.top,https://officia.vabobd.top")
+}
+
+func TestLoadValid(t *testing.T) {
+	setValidEnv(t)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.DatabaseURL != "postgres://vabobd:secret@localhost:5432/vabobd?sslmode=disable" {
+		t.Errorf("DatabaseURL = %q", cfg.DatabaseURL)
+	}
+	if cfg.Port != 8080 {
+		t.Errorf("Port = %d, want 8080", cfg.Port)
+	}
+	if cfg.BaseURL != "https://api.vabobd.top" {
+		t.Errorf("BaseURL = %q", cfg.BaseURL)
+	}
+	if len(cfg.AllowedOrigins) != 2 || cfg.AllowedOrigins[0] != "https://vabobd.top" || cfg.AllowedOrigins[1] != "https://officia.vabobd.top" {
+		t.Errorf("AllowedOrigins = %v", cfg.AllowedOrigins)
+	}
+}
+
+func TestLoadNormalizesValues(t *testing.T) {
+	setValidEnv(t)
+	t.Setenv("BASE_URL", "https://api.vabobd.top/")
+	t.Setenv("ALLOWED_ORIGINS", " https://vabobd.top/ , https://officia.vabobd.top , https://vabobd.top ")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.BaseURL != "https://api.vabobd.top" {
+		t.Errorf("BaseURL = %q, want trailing slash trimmed", cfg.BaseURL)
+	}
+	if len(cfg.AllowedOrigins) != 2 {
+		t.Errorf("AllowedOrigins = %v, want deduplicated list of 2", cfg.AllowedOrigins)
+	}
+}
+
+func TestLoadMissingRequiredVariables(t *testing.T) {
+	required := []string{"DATABASE_URL", "PORT", "BASE_URL", "ALLOWED_ORIGINS"}
+	for _, name := range required {
+		t.Run(name, func(t *testing.T) {
+			setValidEnv(t)
+			t.Setenv(name, "")
+
+			_, err := Load()
+			if err == nil {
+				t.Fatal("Load() error = nil, want missing variable error")
+			}
+			if !strings.Contains(err.Error(), name) {
+				t.Errorf("error %q does not name %s", err, name)
+			}
+		})
+	}
+}
+
+func TestLoadInvalidValuesNameVariableWithoutLeakingValue(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     string
+		value   string
+		wantVar string
+		secret  string
+	}{
+		{"database url missing scheme", "DATABASE_URL", "not-a-url-supersecret", "DATABASE_URL", "supersecret"},
+		{"database url missing database", "DATABASE_URL", "postgres://user:supersecret@localhost:5432", "DATABASE_URL", "supersecret"},
+		{"port not a number", "PORT", "abc", "PORT", "abc"},
+		{"port out of range", "PORT", "70000", "PORT", "70000"},
+		{"base url wrong scheme", "BASE_URL", "ftp://api.vabobd.top", "BASE_URL", "ftp://"},
+		{"base url relative", "BASE_URL", "/api-supersecret", "BASE_URL", "supersecret"},
+		{"origins wildcard", "ALLOWED_ORIGINS", "*", "ALLOWED_ORIGINS", "*"},
+		{"origins wildcard among list", "ALLOWED_ORIGINS", "https://vabobd.top,*", "ALLOWED_ORIGINS", "*"},
+		{"origins missing scheme", "ALLOWED_ORIGINS", "vabobd.top", "ALLOWED_ORIGINS", "vabobd.top"},
+		{"origins with path", "ALLOWED_ORIGINS", "https://vabobd.top/path", "ALLOWED_ORIGINS", "/path"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setValidEnv(t)
+			t.Setenv(tt.env, tt.value)
+
+			_, err := Load()
+			if err == nil {
+				t.Fatal("Load() error = nil, want validation error")
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, tt.wantVar) {
+				t.Errorf("error %q does not name %s", msg, tt.wantVar)
+			}
+			if strings.Contains(msg, tt.secret) {
+				t.Errorf("error %q leaks the value %q", msg, tt.secret)
+			}
+		})
+	}
+}

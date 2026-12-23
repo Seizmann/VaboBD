@@ -6,11 +6,13 @@ VaboBD ([vabobd.top](https://vabobd.top)) is a Bangla community blogging platfor
 
 ## Status
 
-**Repository foundation only.** This repository currently contains the monorepo skeleton, workspace configuration, and CI skeleton (roadmap step 1). Application features, authentication, database schema, the editor, wallet, and UI are not implemented yet.
+**Backend foundation.** Completed so far: repository foundation (roadmap step 1), database schema + migrations + seed categories (step 2), and backend foundation (step 3 — Fiber app, config, health/readiness, logging, database pool, sqlc, Docker, deploy script). Auth, posts, media, email, wallet, editor, and UI are not implemented yet.
 
 - Product requirements and roadmap: [`REQUIREMENT.md`](REQUIREMENT.md)
 - Agent and contributor rules: [`AGENTS.md`](AGENTS.md)
 - Contribution workflow and licence rule: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Backend architecture, config, and endpoints: [`docs/backend.md`](docs/backend.md)
+- Deploy runbook: [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md)
 
 ## Stack
 
@@ -48,7 +50,7 @@ docs/             decisions, runbooks
 
 - Node.js 22 or newer
 - pnpm (the version is pinned in `package.json` → `packageManager`)
-- Go 1.22 or newer (for `apps/main-backend`)
+- Go 1.27 or newer (for `apps/main-backend`)
 - Docker (for local PostgreSQL and container work)
 
 ## Development
