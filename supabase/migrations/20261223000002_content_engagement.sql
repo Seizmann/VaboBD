@@ -59,7 +59,9 @@ create table public.posts (
   deleted_at        timestamptz,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
-  check (status <> 'published' or published_at is not null)
+  check (status <> 'published' or published_at is not null),
+  -- Composite FK target so earning_daily can prove post and author match.
+  unique (id, author_id)
 );
 
 -- Public read paths: published posts by date, category, author, hot, featured.

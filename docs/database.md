@@ -10,8 +10,15 @@ Migrations live in `supabase/migrations/` and are applied in filename order:
 | `20261223000001_core_identity.sql` | extensions, shared trigger functions, users and auth |
 | `20261223000002_content_engagement.sql` | categories, tags, posts, media, comments, engagement, moderation, view tracking |
 | `20261223000003_wallet_system.sql` | wallet/earning, payouts, exchange rates, settings, audit, email, jobs, search support, RLS/privileges |
+| `20261223000004_seed_reference_data.sql` | idempotent production reference data (categories, settings, initial exchange rate) |
 
 All migrations are additive (no destructive statements against existing data).
+
+**Reference data on production:** Supabase's GitHub integration applies only
+`supabase/migrations/` on production deploy and ignores `supabase/seed.sql`. The required starter
+rows (categories, settings, initial exchange rate) are therefore inserted idempotently by
+migration `20261223000004_seed_reference_data.sql`. `supabase/seed.sql` carries the same
+idempotent inserts for local development and preview branches.
 
 ## Conventions
 
@@ -22,10 +29,11 @@ All migrations are additive (no destructive statements against existing data).
   `status = 'deleted'`, enforced by a check), `payout_methods.deleted_at`, and
   `categories.is_active`. `payout_methods` is soft-deleted so payout history stays linked.
 - **Case-insensitive uniqueness**: `users` has a unique index on `lower(email)`; `profiles`
-  has a unique index on `lower(username)` and a check that the username is already lowercase.
-  Slugs are stored lowercase (regex check) and have plain `unique` constraints, which makes them
-  case-insensitively unique. `categories`, `tags`, `posts.slug`, `post_slug_redirects.old_slug`,
-  and `search_synonyms.term` follow this pattern.
+  has a unique index on `lower(username)` and a check `username ~ '^[a-z][a-z0-9_]{2,31}$'`
+  (lowercase, URL-safe for `/@username`, 3–32 chars). Slugs are stored lowercase (regex check)
+  and have plain `unique` constraints, which makes them case-insensitively unique.
+  `categories`, `tags`, `posts.slug`, `post_slug_redirects.old_slug`, and `search_synonyms.term`
+  follow this pattern.
 - **Three independent user axes**: `users.role` (`user | moderator | admin`),
   `profiles.trust_level` (`new | trusted`), `profiles.trainer_status`
   (`none | pending | approved | revoked`). They are never collapsed into one enum.
@@ -50,10 +58,31 @@ All money is integer-only — no `float`, `double precision`, or `numeric` money
 - **Payout conversion**: `bdt_amount_poisha = floor(vabna_amount * locked_rate / 100)`
   (PostgreSQL integer division truncates toward zero for positive values). This is enforced by a
   check constraint on `payout_requests`, so a payout row cannot disagree with its locked rate.
-- **Earning conversion**: `amount_vabna = floor(valid_views * rate_vabna_per_1000_views / 1000)`,
-  also enforced by a check constraint on `earning_daily`.
-- **Ledger sign**: `wallet_ledger.amount_vabna` is signed (positive credit, negative debit) and
-  must be non-zero.
+- **Earning conversion with remainder carry**: `earning_daily` stores `remainder_in` and
+  `remainder_out` (both integers 0–999) so sub-1-Vabna fractions are not lost:
+  `amount_vabna = floor((valid_views * rate_vabna_per_1000_views + remainder_in) / 1000)` and
+  `remainder_out = (valid_views * rate_vabna_per_1000_views + remainder_in) % 1000`, both
+  enforced by check constraints. The backend reads the previous day's `remainder_out` for the
+  same post as today's `remainder_in` (starting at 0). Example at 50 Vabna/1000 views:
+  day 1 with 19 views earns 0 Vabna, `remainder_out = 950`; day 2 with 1 more view earns 1 Vabna
+  (`(50 + 950) / 1000`), `remainder_out = 0`.
+- **Ledger sign + buckets**: `wallet_ledger.amount_vabna` is signed (positive credit, negative
+  debit) and must be non-zero. `bucket` says which wallet balance the entry moves
+  (`pending` or `balance`), so each wallet balance reconciles as the sum of its bucket entries:
+
+  | `entry_type` | `bucket` | Sign | Source |
+  |---|---|---|---|
+  | `earning` | `pending` | + | `earning_daily_id` required |
+  | `earning_reversal` | `pending` | − | `earning_daily_id` + `reverses_entry_id` required |
+  | `hold_release` | `pending` / `balance` | − / + | two legs per release (pending −X, balance +X); no source row |
+  | `payout_debit` | `balance` | − | `payout_request_id` required |
+  | `payout_refund` | `balance` | + | `payout_request_id` required |
+  | `adjustment` | either | ± | no source row (admin correction) |
+  | `adjustment_reversal` | same as original | ∓ | `reverses_entry_id` required |
+
+  A check constraint enforces this mapping. Sources are nullable FKs
+  (`earning_daily_id → earning_daily`, `payout_request_id → payout_requests`, both `RESTRICT`)
+  so the ledger cannot lose its source row.
 
 ## Tables
 
@@ -62,7 +91,7 @@ All money is integer-only — no `float`, `double precision`, or `numeric` money
 | Table | Purpose | Key constraints and indexes |
 |---|---|---|
 | `users` | Accounts: email, Argon2id hash, verification, role, status, 2FA secret | `role ∈ {user,moderator,admin}`, `status ∈ {active,suspended,banned,deleted}`; unique `lower(email)`; index on `status`; `deleted_at` soft delete |
-| `profiles` | Public identity: username, display name, avatar, bio, Trainer/trust axes | PK = `user_id`; unique `lower(username)`; username lowercase 3–32 chars; `trainer_status`, `trust_level` checks; `approved_post_count ≥ 0`; unique username index; avatar index |
+| `profiles` | Public identity: username, display name, avatar, bio, Trainer/trust axes | PK = `user_id`; unique `lower(username)`; username regex `^[a-z][a-z0-9_]{2,31}$`; `trainer_status`, `trust_level` checks; `approved_post_count ≥ 0`; unique username index; avatar index |
 | `sessions` | Opaque session cookies | unique `token_hash`; `expires_at`, `revoked_at`; index on `user_id` |
 | `oauth_accounts` | Google identity links (no provider tokens stored) | `provider ∈ {google}`; unique `(provider, provider_account_id)`; index on `user_id` |
 | `auth_tokens` | Single-use verification / password-reset tokens | `token_type ∈ {email_verification,password_reset}`; unique `token_hash`; index `(user_id, token_type)` |
@@ -74,7 +103,7 @@ All money is integer-only — no `float`, `double precision`, or `numeric` money
 |---|---|---|
 | `categories` | Primary post categories (no image or icon columns) | unique lowercase `slug`; index `(is_active, display_order)` |
 | `tags` | Secondary topics | unique lowercase `slug` |
-| `posts` | Posts: blocks JSON, plain text, cached HTML, excerpt, featured media, views, hot score, featured/AI flags | `status ∈ {draft,pending,published,rejected,hidden}`; unique lowercase `slug`; published requires `published_at`; generated `search_vector` (title weight A, plain_text weight B); partial indexes for published by date/category/author, hot ranking, featured, and pending moderation queue; GIN FTS + trigram indexes |
+| `posts` | Posts: blocks JSON, plain text, cached HTML, excerpt, featured media, views, hot score, featured/AI flags | `status ∈ {draft,pending,published,rejected,hidden}`; unique lowercase `slug`; published requires `published_at`; `unique (id, author_id)` as composite FK target; generated `search_vector` (title weight A, plain_text weight B); partial indexes for published by date/category/author, hot ranking, featured, and pending moderation queue; GIN FTS + trigram indexes |
 | `post_tags` | Post ↔ tag join | PK `(post_id, tag_id)`; index on `tag_id` |
 | `post_revisions` | Immutable edit history snapshots | index `(post_id, created_at desc)` |
 | `post_slug_redirects` | Old published slugs → post | unique lowercase `old_slug`; index on `post_id` |
@@ -108,17 +137,17 @@ side (`post_id is null` and no featured/avatar reference) and an old enough `cre
 | Table | Purpose | Key constraints and indexes |
 |---|---|---|
 | `wallets` | Vabna balance, pending/held, lifetime earned/withdrawn | PK = `user_id`; all amounts `bigint` and `≥ 0` |
-| `wallet_ledger` | Append-only signed ledger; corrections via reversing entries | `entry_type` check; `amount_vabna <> 0`; unique `idempotency_key`; reversal entries must set `reverses_entry_id` and vice versa; append-only trigger; index `(wallet_user_id, created_at desc)` |
-| `earning_daily` | Daily valid views × rate = Vabna per post | unique `(post_id, day)`; rounded amount check; `status ∈ {pending,approved,reversed}`; index `(author_id, day)` and pending queue index |
-| `payout_methods` | Encrypted bKash/Nagad/Rocket/bank details + masked display | `method_type ∈ {bkash,nagad,rocket,bank}`; non-empty ciphertext; active index `(user_id) where deleted_at is null` |
-| `payout_requests` | Payout with Vabna amount, locked rate, BDT poisha, status, approver, transaction ID | `status ∈ {pending,approved,paid,rejected}`; unique `idempotency_key`; BDT amount rounding check; `paid` requires `transaction_id`; index `(status, created_at)` and `(user_id, created_at desc)` |
+| `wallet_ledger` | Append-only signed ledger with bucket and source references; corrections via reversing entries | `bucket ∈ {pending,balance}`; `entry_type` + bucket/source/sign mapping check; `amount_vabna <> 0`; unique `idempotency_key`; reversal entries must set `reverses_entry_id` and vice versa; `earning_daily_id`/`payout_request_id` FKs; append-only trigger; index `(wallet_user_id, created_at desc)` plus source indexes |
+| `earning_daily` | Daily valid views × rate = Vabna per post, with carry-forward remainder | unique `(post_id, day)`; `remainder_in`/`remainder_out` 0–999 with amount/remainder check constraints; composite FK `(post_id, author_id) → posts(id, author_id)`; `status ∈ {pending,approved,reversed}`; index `(author_id, day)` and pending queue index |
+| `payout_methods` | Encrypted bKash/Nagad/Rocket/bank details + masked display | `method_type ∈ {bkash,nagad,rocket,bank}`; non-empty ciphertext; `unique (id, user_id)` as composite FK target; active index `(user_id) where deleted_at is null` |
+| `payout_requests` | Payout with Vabna amount, locked rate, BDT poisha, status, approver, transaction ID | `status ∈ {pending,approved,paid,rejected}`; unique `idempotency_key`; BDT amount rounding check; composite FK `(payout_method_id, user_id) → payout_methods(id, user_id)`; `paid` requires `transaction_id`; index `(status, created_at)` and `(user_id, created_at desc)` |
 | `exchange_rates` | Append-only rate history with actor and reason | rate `> 0`; append-only trigger; index `(effective_at desc)` |
 
 ### System and search support
 
 | Table | Purpose | Key constraints and indexes |
 |---|---|---|
-| `settings` | Admin-configurable thresholds, limits, rates (JSON values) | key format check; PK `key`; `updated_by` actor |
+| `settings` | Admin-configurable thresholds, limits, rates (JSON values; numbers stored as JSON numbers, flags as JSON booleans) | key format check; PK `key`; `updated_by` actor |
 | `audit_log` | Append-only audit trail for sensitive actions | append-only trigger; indexes by actor, entity, and time; hashed IP only |
 | `email_outbox` | Queued transactional email with retry state | `status ∈ {queued,sending,sent,failed}`; worker index `(next_attempt_at) where status = 'queued'` |
 | `background_jobs` | Per-job state/checkpoint for scheduled backend work | PK `name`; `last_status ∈ {running,succeeded,failed}`; JSON `state` |
@@ -139,6 +168,9 @@ side (`post_id is null` and no featured/avatar reference) and an old enough `cre
 | `moderation_actions.moderator_id`, `audit_log.actor_id`, `exchange_rates.created_by`, `settings.updated_by`, `payout_requests.approved_by`, `wallet_ledger.created_by`, `trainer_applications.reviewed_by`, `reports.resolved_by`, `notifications.actor_id`, `post_revisions.editor_id` | `SET NULL` | Audit/history rows stay after an actor is hard-deleted |
 | `notifications.post_id/comment_id`, `reports.target_*`, `moderation_actions.post_id/comment_id/target_user_id`, `wallet_ledger.reverses_entry_id` | `SET NULL` / `CASCADE` / `RESTRICT` | Reports follow their target (`CASCADE`); audit and notification references are cleared (`SET NULL`); ledger reversal links cannot disappear (`RESTRICT`) |
 | `earning_daily.post_id → posts`, `payout_requests.payout_method_id → payout_methods` | `RESTRICT` | Earning/payout history must not lose its source post or method record |
+| `earning_daily (post_id, author_id) → posts (id, author_id)` | `RESTRICT` | Composite FK prevents `author_id` from differing from the post's author |
+| `payout_requests (payout_method_id, user_id) → payout_methods (id, user_id)` | `RESTRICT` | Composite FK prevents a payout request from using another user's payout method |
+| `wallet_ledger.earning_daily_id → earning_daily`, `wallet_ledger.payout_request_id → payout_requests` | `RESTRICT` | Ledger entries must keep their source row for reconciliation |
 
 All foreign-key columns are indexed (directly or as the leading column of a composite/partial
 index).
@@ -173,13 +205,17 @@ index).
 - `pgcrypto` (Supabase-provided; `gen_random_uuid()` is also core in PostgreSQL 13+).
 - `pg_trgm` (Supabase-provided) for trigram search indexes.
 
-## Seed data (`supabase/seed.sql`)
+## Seed / reference data (`supabase/seed.sql` and migration 4)
 
-Idempotent (`ON CONFLICT DO NOTHING` / `WHERE NOT EXISTS`), safe to run twice. Contains **no**
-users, passwords, or secrets. It seeds:
+Both `supabase/seed.sql` (local/preview) and
+`supabase/migrations/20261223000004_seed_reference_data.sql` (applied on production by the
+Supabase GitHub integration) contain the same idempotent inserts
+(`ON CONFLICT DO NOTHING` / `WHERE NOT EXISTS`), safe to run twice and safe to run in either
+order. They contain **no** users, passwords, or secrets. They seed:
 
 - the 12 starting categories from `REQUIREMENT.md` §6.1 with English slugs and display order 1–12;
-- default settings: trusted threshold (5 approved posts, 7-day account), new-user daily post
+- default settings with proper JSON types (`to_jsonb(...)`: numbers are JSON numbers, flags are
+  JSON booleans): trusted threshold (5 approved posts, 7-day account), new-user daily post
   limit (2), earning 50 Vabna per 1,000 valid views, 30-day hold, minimum payout 5,000 Vabna
   mobile / 10,000 bank, valid-view seconds 30, AI daily post limit (3 — placeholder pending
   owner decision, `REQUIREMENT.md` §20), MCP publishing enabled (`true`);

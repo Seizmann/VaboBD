@@ -16,59 +16,9 @@ create table public.wallets (
 );
 
 -- ---------------------------------------------------------------------------
--- wallet_ledger — append-only. Corrections are reversing entries pointing at
--- the original entry. Every entry has a unique idempotency key.
--- amount_vabna is signed: positive = credit, negative = debit.
--- ---------------------------------------------------------------------------
-create table public.wallet_ledger (
-  id                uuid primary key default gen_random_uuid(),
-  wallet_user_id    uuid not null references public.wallets (user_id) on delete restrict,
-  entry_type        text not null check (entry_type in (
-                      'earning', 'earning_reversal',
-                      'payout_debit', 'payout_refund',
-                      'adjustment', 'adjustment_reversal'
-                    )),
-  amount_vabna      bigint not null check (amount_vabna <> 0),
-  idempotency_key   text not null unique check (char_length(idempotency_key) > 0),
-  reverses_entry_id uuid references public.wallet_ledger (id) on delete restrict,
-  note              text not null default '',
-  created_by        uuid references public.users (id) on delete set null,
-  created_at        timestamptz not null default now(),
-  check ((entry_type in ('earning_reversal', 'adjustment_reversal')) = (reverses_entry_id is not null))
-);
-
-create index wallet_ledger_wallet_time_idx on public.wallet_ledger (wallet_user_id, created_at desc);
-create index wallet_ledger_reverses_idx on public.wallet_ledger (reverses_entry_id)
-  where reverses_entry_id is not null;
-
--- ---------------------------------------------------------------------------
--- earning_daily — per-post daily valid views, applied rate, and Vabna earned.
--- amount = floor(valid_views * rate / 1000), enforced by check.
--- ---------------------------------------------------------------------------
-create table public.earning_daily (
-  id           uuid primary key default gen_random_uuid(),
-  post_id      uuid not null references public.posts (id) on delete restrict,
-  author_id    uuid not null references public.users (id) on delete restrict,
-  day          date not null,
-  valid_views  integer not null default 0 check (valid_views >= 0),
-  rate_vabna_per_1000_views bigint not null check (rate_vabna_per_1000_views >= 0),
-  amount_vabna bigint not null check (amount_vabna >= 0),
-  status       text not null default 'pending'
-               check (status in ('pending', 'approved', 'reversed')),
-  approved_at  timestamptz,
-  reversal_reason text,
-  created_at   timestamptz not null default now(),
-  updated_at   timestamptz not null default now(),
-  unique (post_id, day),
-  check (amount_vabna = (valid_views::bigint * rate_vabna_per_1000_views) / 1000)
-);
-
-create index earning_daily_author_day_idx on public.earning_daily (author_id, day);
-create index earning_daily_pending_idx on public.earning_daily (day) where status = 'pending';
-
--- ---------------------------------------------------------------------------
 -- payout_methods — bKash/Nagad/Rocket/bank details encrypted at rest.
 -- Only the masked display value is stored in plaintext.
+-- unique (id, user_id) lets payout_requests reference method + owner together.
 -- ---------------------------------------------------------------------------
 create table public.payout_methods (
   id                 uuid primary key default gen_random_uuid(),
@@ -78,7 +28,8 @@ create table public.payout_methods (
   masked_value       text not null check (char_length(masked_value) > 0),
   deleted_at         timestamptz,
   created_at         timestamptz not null default now(),
-  updated_at         timestamptz not null default now()
+  updated_at         timestamptz not null default now(),
+  unique (id, user_id)
 );
 
 create index payout_methods_user_idx on public.payout_methods (user_id) where deleted_at is null;
@@ -86,11 +37,12 @@ create index payout_methods_user_idx on public.payout_methods (user_id) where de
 -- ---------------------------------------------------------------------------
 -- payout_requests — Vabna amount locked at the current rate; BDT in poisha.
 -- bdt_amount_poisha = floor(vabna_amount * locked_rate / 100), enforced by check.
+-- Composite FK guarantees the payout method belongs to the same user.
 -- ---------------------------------------------------------------------------
 create table public.payout_requests (
   id                              uuid primary key default gen_random_uuid(),
   user_id                         uuid not null references public.users (id) on delete restrict,
-  payout_method_id                uuid not null references public.payout_methods (id) on delete restrict,
+  payout_method_id                uuid not null,
   vabna_amount                    bigint not null check (vabna_amount > 0),
   locked_rate_poisha_per_100_vabna bigint not null check (locked_rate_poisha_per_100_vabna > 0),
   bdt_amount_poisha               bigint not null check (bdt_amount_poisha >= 0),
@@ -106,11 +58,113 @@ create table public.payout_requests (
   created_at                      timestamptz not null default now(),
   updated_at                      timestamptz not null default now(),
   check (bdt_amount_poisha = (vabna_amount * locked_rate_poisha_per_100_vabna) / 100),
-  check (status <> 'paid' or transaction_id is not null)
+  check (status <> 'paid' or transaction_id is not null),
+  foreign key (payout_method_id, user_id)
+    references public.payout_methods (id, user_id) on delete restrict
 );
 
 create index payout_requests_status_idx on public.payout_requests (status, created_at);
 create index payout_requests_user_idx on public.payout_requests (user_id, created_at desc);
+create index payout_requests_method_idx on public.payout_requests (payout_method_id, user_id);
+
+-- ---------------------------------------------------------------------------
+-- earning_daily — per-post daily valid views, applied rate, and Vabna earned.
+-- Fractional Vabna remainders carry forward: the backend reads yesterday's
+-- remainder_out as today's remainder_in, so sub-1-Vabna days accumulate.
+-- amount = floor((valid_views * rate + remainder_in) / 1000)
+-- remainder_out = (valid_views * rate + remainder_in) % 1000
+-- Composite FK guarantees author_id matches the post's author.
+-- ---------------------------------------------------------------------------
+create table public.earning_daily (
+  id           uuid primary key default gen_random_uuid(),
+  post_id      uuid not null,
+  author_id    uuid not null references public.users (id) on delete restrict,
+  day          date not null,
+  valid_views  integer not null default 0 check (valid_views >= 0),
+  rate_vabna_per_1000_views bigint not null check (rate_vabna_per_1000_views >= 0),
+  remainder_in  integer not null default 0 check (remainder_in between 0 and 999),
+  remainder_out integer not null default 0 check (remainder_out between 0 and 999),
+  amount_vabna bigint not null check (amount_vabna >= 0),
+  status       text not null default 'pending'
+               check (status in ('pending', 'approved', 'reversed')),
+  approved_at  timestamptz,
+  reversal_reason text,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (post_id, day),
+  check (amount_vabna = (valid_views::bigint * rate_vabna_per_1000_views + remainder_in) / 1000),
+  check (remainder_out = (valid_views::bigint * rate_vabna_per_1000_views + remainder_in) % 1000),
+  foreign key (post_id, author_id)
+    references public.posts (id, author_id) on delete restrict
+);
+
+create index earning_daily_author_day_idx on public.earning_daily (author_id, day);
+create index earning_daily_pending_idx on public.earning_daily (day) where status = 'pending';
+create index earning_daily_post_author_idx on public.earning_daily (post_id, author_id);
+
+-- ---------------------------------------------------------------------------
+-- wallet_ledger — append-only. Corrections are reversing entries pointing at
+-- the original entry. Every entry has a unique idempotency key.
+-- amount_vabna is signed: positive = credit, negative = debit.
+-- bucket says which wallet balance the entry moves; source FKs identify the
+-- earning_daily / payout_requests row that caused it.
+-- ---------------------------------------------------------------------------
+create table public.wallet_ledger (
+  id                uuid primary key default gen_random_uuid(),
+  wallet_user_id    uuid not null references public.wallets (user_id) on delete restrict,
+  bucket            text not null check (bucket in ('pending', 'balance')),
+  entry_type        text not null check (entry_type in (
+                      'earning', 'earning_reversal',
+                      'hold_release',
+                      'payout_debit', 'payout_refund',
+                      'adjustment', 'adjustment_reversal'
+                    )),
+  amount_vabna      bigint not null check (amount_vabna <> 0),
+  idempotency_key   text not null unique check (char_length(idempotency_key) > 0),
+  reverses_entry_id uuid references public.wallet_ledger (id) on delete restrict,
+  earning_daily_id  uuid references public.earning_daily (id) on delete restrict,
+  payout_request_id uuid references public.payout_requests (id) on delete restrict,
+  note              text not null default '',
+  created_by        uuid references public.users (id) on delete set null,
+  created_at        timestamptz not null default now(),
+  check ((entry_type in ('earning_reversal', 'adjustment_reversal')) = (reverses_entry_id is not null)),
+  -- Each entry_type has one defined bucket + source contract:
+  --   earning / earning_reversal : pending bucket, earning_daily source, + / -
+  --   hold_release               : two legs; pending -X and balance +X
+  --   payout_debit / payout_refund: balance bucket, payout_request source, - / +
+  --   adjustment / adjustment_reversal: any bucket, signed, no source row
+  check (
+    (entry_type in ('earning', 'earning_reversal')
+      and bucket = 'pending'
+      and earning_daily_id is not null
+      and payout_request_id is null
+      and ((entry_type = 'earning') = (amount_vabna > 0)))
+    or
+    (entry_type = 'hold_release'
+      and earning_daily_id is null
+      and payout_request_id is null
+      and ((bucket = 'pending' and amount_vabna < 0)
+        or (bucket = 'balance' and amount_vabna > 0)))
+    or
+    (entry_type in ('payout_debit', 'payout_refund')
+      and bucket = 'balance'
+      and payout_request_id is not null
+      and earning_daily_id is null
+      and ((entry_type = 'payout_refund') = (amount_vabna > 0)))
+    or
+    (entry_type in ('adjustment', 'adjustment_reversal')
+      and earning_daily_id is null
+      and payout_request_id is null)
+  )
+);
+
+create index wallet_ledger_wallet_time_idx on public.wallet_ledger (wallet_user_id, created_at desc);
+create index wallet_ledger_reverses_idx on public.wallet_ledger (reverses_entry_id)
+  where reverses_entry_id is not null;
+create index wallet_ledger_earning_daily_idx on public.wallet_ledger (earning_daily_id)
+  where earning_daily_id is not null;
+create index wallet_ledger_payout_request_idx on public.wallet_ledger (payout_request_id)
+  where payout_request_id is not null;
 
 -- ---------------------------------------------------------------------------
 -- exchange_rates — append-only rate history. Rate is integer poisha per

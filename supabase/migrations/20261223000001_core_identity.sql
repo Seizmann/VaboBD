@@ -60,7 +60,7 @@ create index users_status_idx on public.users (status);
 create table public.profiles (
   user_id             uuid primary key references public.users (id) on delete cascade,
   username            text not null
-                      check (username = lower(username) and char_length(username) between 3 and 32),
+                      check (username ~ '^[a-z][a-z0-9_]{2,31}$'),
   display_name        text not null default '',
   avatar_media_id     uuid, -- FK added after media exists (content migration)
   bio                 text not null default '',

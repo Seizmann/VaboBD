@@ -1,4 +1,6 @@
 -- VaboBD seed data — idempotent (safe to run more than once).
+-- Local/preview only: Supabase production deploy ignores seed.sql and applies
+-- the equivalent reference data via migrations/20261223000004_seed_reference_data.sql.
 -- Contains no users, passwords, or secrets.
 
 -- Categories from REQUIREMENT.md §6.1.
@@ -18,17 +20,18 @@ insert into public.categories (name, slug, display_order) values
 on conflict (slug) do nothing;
 
 -- Default admin-configurable settings (REQUIREMENT.md §4.2, §5, §9, §12).
+-- Values use proper JSON types: numbers are JSON numbers, flags are booleans.
 insert into public.settings (key, value, description) values
-  ('trusted_min_approved_posts',       '5',    'Approved posts required before a user becomes trusted'),
-  ('trusted_min_account_age_days',     '7',    'Account age (days) required before a user becomes trusted'),
-  ('new_user_daily_post_limit',        '2',    'Maximum posts per day for new (non-trusted) users'),
-  ('earning_vabna_per_1000_valid_views','50',  'Vabna earned per 1,000 valid views'),
-  ('earning_hold_days',                '30',   'Days earned Vabna is held before becoming withdrawable'),
-  ('payout_min_vabna_mobile',          '5000', 'Minimum payout in Vabna for bKash/Nagad/Rocket'),
-  ('payout_min_vabna_bank',            '10000','Minimum payout in Vabna for bank transfer'),
-  ('valid_view_seconds',               '30',   'Active visible seconds required for a valid earning view'),
-  ('ai_daily_post_limit',              '3',    'Daily AI/MCP post limit (placeholder pending owner decision, REQUIREMENT.md §20)'),
-  ('mcp_publishing_enabled',           'true', 'Emergency switch: allow MCP/AI publishing')
+  ('trusted_min_approved_posts',        to_jsonb(5),     'Approved posts required before a user becomes trusted'),
+  ('trusted_min_account_age_days',      to_jsonb(7),     'Account age (days) required before a user becomes trusted'),
+  ('new_user_daily_post_limit',         to_jsonb(2),     'Maximum posts per day for new (non-trusted) users'),
+  ('earning_vabna_per_1000_valid_views', to_jsonb(50),   'Vabna earned per 1,000 valid views'),
+  ('earning_hold_days',                 to_jsonb(30),    'Days earned Vabna is held before becoming withdrawable'),
+  ('payout_min_vabna_mobile',           to_jsonb(5000),  'Minimum payout in Vabna for bKash/Nagad/Rocket'),
+  ('payout_min_vabna_bank',             to_jsonb(10000), 'Minimum payout in Vabna for bank transfer'),
+  ('valid_view_seconds',                to_jsonb(30),    'Active visible seconds required for a valid earning view'),
+  ('ai_daily_post_limit',               to_jsonb(3),     'Daily AI/MCP post limit (placeholder pending owner decision, REQUIREMENT.md §20)'),
+  ('mcp_publishing_enabled',            to_jsonb(true),  'Emergency switch: allow MCP/AI publishing')
 on conflict (key) do nothing;
 
 -- Initial exchange rate: 100 Vabna = 10 BDT = 1000 poisha.
