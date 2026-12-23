@@ -113,3 +113,30 @@ func TestLoadInvalidValuesNameVariableWithoutLeakingValue(t *testing.T) {
 		})
 	}
 }
+
+func TestStorageGroups(t *testing.T) {
+	setValidEnv(t)
+	for _, k := range []string{"R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_PUBLIC_BASE_URL",
+		"B2_KEY_ID", "B2_APPLICATION_KEY", "B2_BUCKET", "B2_ENDPOINT", "B2_REGION", "B2_PUBLIC_BASE_URL"} {
+		t.Setenv(k, "")
+	}
+	if _, err := Load(); err != nil {
+		t.Fatalf("no storage should load: %v", err)
+	}
+	t.Setenv("R2_BUCKET", "only-bucket")
+	if _, err := Load(); err == nil {
+		t.Error("partial R2 group accepted")
+	}
+	t.Setenv("R2_ACCOUNT_ID", "acct")
+	t.Setenv("R2_ACCESS_KEY_ID", "ak")
+	t.Setenv("R2_SECRET_ACCESS_KEY", "sk")
+	t.Setenv("R2_PUBLIC_BASE_URL", "https://media.vabobd.top")
+	cfg, err := Load()
+	if err != nil || !cfg.R2Configured() {
+		t.Errorf("full R2 = %+v err=%v", cfg.R2Bucket, err)
+	}
+	t.Setenv("B2_BUCKET", "only-bucket")
+	if _, err := Load(); err == nil {
+		t.Error("partial B2 group accepted")
+	}
+}

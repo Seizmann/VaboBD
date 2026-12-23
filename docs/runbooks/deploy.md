@@ -45,6 +45,15 @@ tag. Pull requests never push images.
     `TURNSTILE_SECRET_KEY` (enforces signup captcha when set)
   - later roadmap steps add their own keys; the backend does not require them
     yet.
+- **Media storage (optional, uploads 503 until configured):** create an R2
+  bucket (e.g. `vabobd-media`), attach a custom domain (e.g.
+  `media.vabobd.top`) for public serving, create an R2 API token with
+  Object Read & Write on that bucket only, then set `R2_ACCOUNT_ID`,
+  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`,
+  `R2_PUBLIC_BASE_URL=https://media.vabobd.top` in the server `.env` and
+  redeploy. B2 alternative: `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET`,
+  `B2_ENDPOINT` (e.g. `s3.us-west-004.backblazeb2.com`), `B2_REGION`,
+  optional `B2_PUBLIC_BASE_URL`.
 - **Upgrading an existing server `.env`:** add `AUTH_ENCRYPTION_KEY` before
   deploying the auth release, or the backend will refuse to start and
   `deploy.sh` validation will fail.

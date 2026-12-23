@@ -24,7 +24,26 @@ type Config struct {
 	GoogleClientID     string // optional pair with GoogleClientSecret
 	GoogleClientSecret string
 	TurnstileSecretKey string // optional; signup Turnstile enforced only when set
+	// Storage groups are optional all-or-nothing (REQUIREMENT.md §8).
+	// Uploads use R2 when configured, else B2, else 503.
+	R2AccountID       string
+	R2AccessKeyID     string
+	R2SecretAccessKey string
+	R2Bucket          string
+	R2PublicBaseURL   string
+	B2KeyID           string
+	B2ApplicationKey  string
+	B2Bucket          string
+	B2Endpoint        string // e.g. s3.us-west-004.backblazeb2.com
+	B2Region          string // e.g. us-west-004
+	B2PublicBaseURL   string // optional
 }
+
+// R2Configured reports whether the full R2 group is set.
+func (c Config) R2Configured() bool { return c.R2Bucket != "" }
+
+// B2Configured reports whether the full B2 group is set.
+func (c Config) B2Configured() bool { return c.B2Bucket != "" }
 
 // Load reads the required environment variables and fails fast on missing or
 // invalid values. Errors name the offending variable but never its value.
@@ -89,10 +108,50 @@ func Load() (Config, error) {
 
 	cfg.TurnstileSecretKey = strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY"))
 
+	cfg.R2AccountID = strings.TrimSpace(os.Getenv("R2_ACCOUNT_ID"))
+	cfg.R2AccessKeyID = strings.TrimSpace(os.Getenv("R2_ACCESS_KEY_ID"))
+	cfg.R2SecretAccessKey = strings.TrimSpace(os.Getenv("R2_SECRET_ACCESS_KEY"))
+	cfg.R2Bucket = strings.TrimSpace(os.Getenv("R2_BUCKET"))
+	cfg.R2PublicBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("R2_PUBLIC_BASE_URL")), "/")
+	r2Set := countSet(cfg.R2AccountID, cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2Bucket, cfg.R2PublicBaseURL)
+	if r2Set != 0 && r2Set != 5 {
+		errs = append(errs, "R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET and R2_PUBLIC_BASE_URL must be set together or all left unset")
+	} else if r2Set == 5 {
+		if _, ok := parseHTTPURL(cfg.R2PublicBaseURL); !ok {
+			errs = append(errs, "R2_PUBLIC_BASE_URL must be an absolute http(s) URL")
+		}
+	}
+
+	cfg.B2KeyID = strings.TrimSpace(os.Getenv("B2_KEY_ID"))
+	cfg.B2ApplicationKey = strings.TrimSpace(os.Getenv("B2_APPLICATION_KEY"))
+	cfg.B2Bucket = strings.TrimSpace(os.Getenv("B2_BUCKET"))
+	cfg.B2Endpoint = strings.TrimSpace(os.Getenv("B2_ENDPOINT"))
+	cfg.B2Region = strings.TrimSpace(os.Getenv("B2_REGION"))
+	cfg.B2PublicBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("B2_PUBLIC_BASE_URL")), "/")
+	b2Set := countSet(cfg.B2KeyID, cfg.B2ApplicationKey, cfg.B2Bucket, cfg.B2Endpoint, cfg.B2Region)
+	if b2Set != 0 && b2Set != 5 {
+		errs = append(errs, "B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET, B2_ENDPOINT and B2_REGION must be set together or all left unset")
+	}
+	if cfg.B2PublicBaseURL != "" {
+		if _, ok := parseHTTPURL(cfg.B2PublicBaseURL); !ok {
+			errs = append(errs, "B2_PUBLIC_BASE_URL must be an absolute http(s) URL")
+		}
+	}
+
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %s", strings.Join(errs, "; "))
 	}
 	return cfg, nil
+}
+
+func countSet(values ...string) int {
+	n := 0
+	for _, v := range values {
+		if v != "" {
+			n++
+		}
+	}
+	return n
 }
 
 func validateDatabaseURL(raw string) string {
