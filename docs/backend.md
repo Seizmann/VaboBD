@@ -4,10 +4,11 @@ Go HTTP API for VaboBD, built with **Fiber v3**, **pgx v5**, and **sqlc**.
 Deployed on the owner's home server with Docker Compose and Cloudflare Tunnel
 (`api.vabobd.top`). Source of truth: `REQUIREMENT.md` §2, §7, §15.
 
-Roadmap step 3 (backend foundation) provides only the application skeleton,
+Roadmap step 3 (backend foundation) provides the application skeleton,
 configuration, logging, health/readiness, the database pool, and foundation
-sqlc queries. Auth, posts, media, email, wallet, and MCP endpoints arrive in
-later roadmap items.
+sqlc queries. Roadmap step 4 adds custom auth (REQUIREMENT.md §5):
+email/password + Google, opaque session cookies, TOTP 2FA. Posts, media,
+email sending, wallet, and MCP endpoints arrive in later roadmap items.
 
 ## Layout
 
@@ -19,6 +20,7 @@ internal/db/db.go             pgx pool (DATABASE_URL only)
 internal/db/queries/          sqlc source queries
 internal/db/sqlc/             generated sqlc code (committed)
 internal/server/              Fiber app: middleware, routes, error envelope
+internal/auth/                custom auth: sessions, TOTP, Google (hand-written pgx queries)
 sqlc.yaml                     sqlc config (schema read from ../../supabase/migrations)
 Dockerfile                    multi-stage build, distroless nonroot image
 ```
@@ -43,6 +45,50 @@ All error responses use one JSON envelope:
 | GET | `/readyz` | Readiness. Pings PostgreSQL with a 2s timeout. | `200 {"status":"ok"}`; `503` error envelope `not_ready` when the database is unreachable |
 | GET | `/api/v1/health` | API health plus build info when available. | `200 {"status":"ok","version":"…","commit":"…"}` |
 
+### Auth endpoints (`/api/v1/auth`, roadmap step 4)
+
+Session cookie `vabobd_session`: opaque 32-byte token, HttpOnly, SameSite=Lax,
+Secure when `BASE_URL` is https, `Domain` from `COOKIE_DOMAIN` when set
+(production `.vabobd.top`), ~30-day rolling expiry. Only the SHA-256 hash is
+stored; `ip_hash` is an HMAC, raw IPs are never stored. State-changing auth
+requests with a non-allowlisted `Origin` header are rejected (`403
+csrf_origin_mismatch`). Passwords are Argon2id (PHC-encoded). Login errors are
+generic; failed logins lock out progressively per IP and per IP+email
+(in-memory limiter, single-instance assumption).
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/signup` | `{email, username, display_name?, password, turnstile_token?}` → `201` + session; queues `email_verification` outbox mail. `409 email_taken` / `username_taken`. Turnstile enforced only when `TURNSTILE_SECRET_KEY` is set. |
+| POST | `/login` | `{email, password, totp_code?}`; `401 invalid_credentials` generic, `401 totp_required` / `totp_invalid`, `403 account_not_active`, `429 rate_limited`. |
+| POST | `/logout`, `/logout-all` | Revoke current / all sessions. |
+| GET | `/me` | User + profile + role/trust/trainer + `email_verified`, `has_password`, `totp_enabled`, `totp_setup_required` (admin/moderator without TOTP). |
+| GET | `/sessions` | Own active sessions, current marked. |
+| DELETE | `/sessions/:id` | Revoke one own session. |
+| POST | `/verify-email` | `{token}` single-use, 24h. |
+| POST | `/resend-verification` | Authenticated; rate-limited. |
+| POST | `/forgot-password` | Always generic `200`; queues `password_reset` outbox mail when the account exists. |
+| POST | `/reset-password` | `{token, password}` single-use, 1h; revokes **all** sessions. |
+| POST | `/set-password` | Google-only users set a first password; changing requires `current_password`. |
+| PATCH | `/username` | Unique, 30-day cooldown (`409 username_cooldown`); first change free. |
+| POST | `/totp/setup` | Returns `secret` + `otpauth_url`; secret stored AES-GCM-encrypted as pending. |
+| POST | `/totp/confirm` | `{code}` activates TOTP; login then requires it. |
+| POST | `/totp/disable` | `{password, code}`; `403 totp_mandatory` for admin/moderator. |
+| GET | `/google/start` | Authorization code + PKCE; `?mode=link` (session required) links to the current account. `503 google_not_configured` when Google env is unset. |
+| GET | `/google/callback` | Verifies state/nonce + ID token (JWKS RS256). Verified-email account auto-links; unverified existing account redirects to web `/login?error=google_link_required` (never auto-linked); new user redirects to web `/auth/google/complete` with a signed 15-minute pending cookie. |
+| POST | `/google/complete` | `{username, display_name?}` creates verified passwordless account + session. |
+| DELETE | `/google` | Unlink; `409 password_required` when no password is set. |
+
+Email links and Google redirects go to the **first `ALLOWED_ORIGINS` origin**
+(main-web, e.g. `https://vabobd.top/verify-email?token=…`); there is no
+separate `WEB_BASE_URL`. Actual email sending is roadmap step 12 (Brevo
+outbox worker); step 4 only queues `email_outbox` rows.
+
+**Google console setup:** register redirect URI
+`https://api.vabobd.top/api/v1/auth/google/callback` (i.e.
+`BASE_URL + /api/v1/auth/google/callback`). Note REQUIREMENT.md §5.1 lists
+`/auth/google/callback` as a [DEFAULT]; the implemented path follows the
+`/api/v1` API prefix — flagged for owner confirmation, REQUIREMENT unchanged.
+
 Unknown paths return `404 not_found`; unsupported methods on a known path
 return `405 method_not_allowed`; panics return `500 internal_error` after being
 logged with a stack trace and no panic value.
@@ -54,10 +100,10 @@ headers, tokens, query strings, and `DATABASE_URL` are never logged.
 ## Configuration
 
 Loaded from the environment at startup and validated fail-fast. Errors name the
-variable (never its value). Future-step secrets (Google, Brevo, R2/B2, payout
-key, internal token) are intentionally **not** required yet and are not passed
+variable (never its value). Future-step secrets (Brevo, R2/B2, payout key,
+internal token) are intentionally **not** required yet and are not passed
 into the `backend` container by `infra/docker-compose.yml` until code needs
-them.
+them. Auth variables are passed explicitly (scoped-env pattern).
 
 | Variable | Required now | Format | Notes |
 |---|---|---|---|
@@ -65,6 +111,10 @@ them.
 | `PORT` | yes | integer 1–65535 | HTTP listen port (8080 in Docker). |
 | `BASE_URL` | yes | absolute `http(s)` URL | Public API base (`https://api.vabobd.top`); trailing slash trimmed. |
 | `ALLOWED_ORIGINS` | yes | comma-separated origins | CORS allowlist with credentials. Wildcards are rejected. Production: `https://vabobd.top,https://officia.vabobd.top`. Localhost origins only when explicitly listed for development. |
+| `AUTH_ENCRYPTION_KEY` | yes | base64-encoded 32 bytes | Encrypts TOTP secrets; keys IP hashing and auth cookie signing. Generate: `openssl rand -base64 32`. Rotating it invalidates TOTP secrets and signed cookies. |
+| `COOKIE_DOMAIN` | no | bare domain | Session cookie domain; production `.vabobd.top`. Empty = host-only. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | pair, optional | — | Both or neither (config error otherwise). Unset → Google endpoints return `503 google_not_configured`. |
+| `TURNSTILE_SECRET_KEY` | no | — | When set, signup requires a valid Turnstile token. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | used by compose (`cloudflared` only) | token | Cloudflare Tunnel token passed only to the `cloudflared` container as `TUNNEL_TOKEN`, never to `backend`. |
 
 `PORT` 8080 and the database settings in `internal/db/db.go` (max 10
@@ -81,7 +131,7 @@ PostgreSQL is only needed for `/readyz` and integration tests.
 ```bash
 # 1. Environment (repo root .env is gitignored)
 cp .env.example .env
-# set DATABASE_URL, PORT, BASE_URL, ALLOWED_ORIGINS
+# set DATABASE_URL, PORT, BASE_URL, ALLOWED_ORIGINS, AUTH_ENCRYPTION_KEY (openssl rand -base64 32)
 
 # 2. Run the API
 cd apps/main-backend

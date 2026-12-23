@@ -33,11 +33,22 @@ tag. Pull requests never push images.
 - Repository clone on the home server (e.g. `/opt/VaboBD`).
 - `/opt/VaboBD/.env` — server-side only, never committed (gitignored). Copy
   `.env.example` and fill in:
-  - required now: `DATABASE_URL`, `PORT`, `BASE_URL`, `ALLOWED_ORIGINS`
+  - required now: `DATABASE_URL`, `PORT`, `BASE_URL`, `ALLOWED_ORIGINS`,
+    `AUTH_ENCRYPTION_KEY` (base64-encoded 32 bytes; generate once with
+    `openssl rand -base64 32` and keep it stable — rotating it invalidates
+    TOTP secrets and signed auth cookies)
   - required for the tunnel container: `CLOUDFLARE_TUNNEL_TOKEN`
+  - optional for auth: `COOKIE_DOMAIN` (production `.vabobd.top`),
+    `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (pair; Google login returns
+    `503 google_not_configured` until set; register redirect URI
+    `https://api.vabobd.top/api/v1/auth/google/callback` in Google console),
+    `TURNSTILE_SECRET_KEY` (enforces signup captcha when set)
   - later roadmap steps add their own keys; the backend does not require them
     yet.
-- The deploy script validates that those five names are present and non-empty
+- **Upgrading an existing server `.env`:** add `AUTH_ENCRYPTION_KEY` before
+  deploying the auth release, or the backend will refuse to start and
+  `deploy.sh` validation will fail.
+- The deploy script validates that the six required names are present and non-empty
   before touching the running container. It prints only the variable names,
   never values.
 - `infra/.deploy-state` (gitignored) records `CURRENT_IMAGE`,

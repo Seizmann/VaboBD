@@ -72,7 +72,7 @@ func decodeEnvelope(t *testing.T, body []byte) errorEnvelope {
 
 func TestHealthzDoesNotDependOnDatabase(t *testing.T) {
 	db := &fakePinger{err: errors.New("database down")}
-	app := New(testConfig(), db, discardLogger())
+	app := newApp(testConfig(), db, nil, discardLogger())
 
 	resp, body := doRequest(t, app, http.MethodGet, "/healthz", nil)
 	if resp.StatusCode != http.StatusOK {
@@ -92,7 +92,7 @@ func TestHealthzDoesNotDependOnDatabase(t *testing.T) {
 
 func TestReadyzDatabaseUp(t *testing.T) {
 	db := &fakePinger{}
-	app := New(testConfig(), db, discardLogger())
+	app := newApp(testConfig(), db, nil, discardLogger())
 
 	resp, body := doRequest(t, app, http.MethodGet, "/readyz", nil)
 	if resp.StatusCode != http.StatusOK {
@@ -111,7 +111,7 @@ func TestReadyzDatabaseUp(t *testing.T) {
 }
 
 func TestReadyzDatabaseDown(t *testing.T) {
-	app := New(testConfig(), &fakePinger{err: errors.New("database down")}, discardLogger())
+	app := newApp(testConfig(), &fakePinger{err: errors.New("database down")}, nil, discardLogger())
 
 	resp, body := doRequest(t, app, http.MethodGet, "/readyz", nil)
 	if resp.StatusCode != http.StatusServiceUnavailable {
@@ -134,7 +134,7 @@ func TestAPIHealth(t *testing.T) {
 	buildinfo.Version, buildinfo.Commit = "1.2.3", "abc123"
 	t.Cleanup(func() { buildinfo.Version, buildinfo.Commit = oldVersion, oldCommit })
 
-	app := New(testConfig(), &fakePinger{}, discardLogger())
+	app := newApp(testConfig(), &fakePinger{}, nil, discardLogger())
 	resp, body := doRequest(t, app, http.MethodGet, "/api/v1/health", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", resp.StatusCode, body)
@@ -149,7 +149,7 @@ func TestAPIHealth(t *testing.T) {
 }
 
 func TestNotFoundEnvelope(t *testing.T) {
-	app := New(testConfig(), &fakePinger{}, discardLogger())
+	app := newApp(testConfig(), &fakePinger{}, nil, discardLogger())
 
 	resp, body := doRequest(t, app, http.MethodGet, "/does-not-exist", nil)
 	if resp.StatusCode != http.StatusNotFound {
@@ -168,7 +168,7 @@ func TestNotFoundEnvelope(t *testing.T) {
 }
 
 func TestMethodNotAllowedEnvelope(t *testing.T) {
-	app := New(testConfig(), &fakePinger{}, discardLogger())
+	app := newApp(testConfig(), &fakePinger{}, nil, discardLogger())
 
 	resp, body := doRequest(t, app, http.MethodPost, "/healthz", nil)
 	if resp.StatusCode != http.StatusMethodNotAllowed {
@@ -208,7 +208,7 @@ func TestPanicRecoveryUsesEnvelopeAndDoesNotLeakPanicValue(t *testing.T) {
 }
 
 func TestCORSAllowedOrigin(t *testing.T) {
-	app := New(testConfig(), &fakePinger{}, discardLogger())
+	app := newApp(testConfig(), &fakePinger{}, nil, discardLogger())
 
 	resp, _ := doRequest(t, app, http.MethodOptions, "/api/v1/health", map[string]string{
 		"Origin":                        "https://vabobd.top",
@@ -223,7 +223,7 @@ func TestCORSAllowedOrigin(t *testing.T) {
 }
 
 func TestCORSDisallowedOrigin(t *testing.T) {
-	app := New(testConfig(), &fakePinger{}, discardLogger())
+	app := newApp(testConfig(), &fakePinger{}, nil, discardLogger())
 
 	resp, _ := doRequest(t, app, http.MethodGet, "/healthz", map[string]string{
 		"Origin": "https://evil.example",
@@ -237,7 +237,7 @@ func TestCORSDisallowedOrigin(t *testing.T) {
 }
 
 func TestSecurityHeaders(t *testing.T) {
-	app := New(testConfig(), &fakePinger{}, discardLogger())
+	app := newApp(testConfig(), &fakePinger{}, nil, discardLogger())
 
 	resp, _ := doRequest(t, app, http.MethodGet, "/healthz", nil)
 	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
@@ -254,7 +254,7 @@ func TestSecurityHeaders(t *testing.T) {
 func TestRequestLoggingOmitsSecrets(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	app := New(testConfig(), &fakePinger{}, logger)
+	app := newApp(testConfig(), &fakePinger{}, nil, logger)
 
 	req := httptest.NewRequest(http.MethodGet, "/healthz?token=querysecret", nil)
 	req.Header.Set("Cookie", "session=cookiesecret")

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -11,6 +12,11 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("PORT", "8080")
 	t.Setenv("BASE_URL", "https://api.vabobd.top")
 	t.Setenv("ALLOWED_ORIGINS", "https://vabobd.top,https://officia.vabobd.top")
+	t.Setenv("AUTH_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("0123456789abcdef", 2))))
+	t.Setenv("COOKIE_DOMAIN", "")
+	t.Setenv("GOOGLE_CLIENT_ID", "")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "")
+	t.Setenv("TURNSTILE_SECRET_KEY", "")
 }
 
 func TestLoadValid(t *testing.T) {
@@ -52,7 +58,7 @@ func TestLoadNormalizesValues(t *testing.T) {
 }
 
 func TestLoadMissingRequiredVariables(t *testing.T) {
-	required := []string{"DATABASE_URL", "PORT", "BASE_URL", "ALLOWED_ORIGINS"}
+	required := []string{"DATABASE_URL", "PORT", "BASE_URL", "ALLOWED_ORIGINS", "AUTH_ENCRYPTION_KEY"}
 	for _, name := range required {
 		t.Run(name, func(t *testing.T) {
 			setValidEnv(t)
