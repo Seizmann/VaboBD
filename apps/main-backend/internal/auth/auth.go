@@ -160,18 +160,59 @@ type user struct {
 	TrustLevel        string
 	TrainerStatus     string
 	UsernameChangedAt *time.Time
+	IsOfficial        bool
+	CreatedAt         time.Time
+}
+
+// Principal is the authenticated user as other packages (posts, moderation)
+// need it. Exported view of the session user; no secrets.
+type Principal struct {
+	ID            string
+	Email         string
+	EmailVerified bool
+	Role          string
+	Status        string
+	Username      string
+	DisplayName   string
+	TrustLevel    string
+	TrainerStatus string
+	IsOfficial    bool
+	CreatedAt     time.Time
+}
+
+// RequireAuth is the session middleware for other packages' routes.
+func (s *Service) RequireAuth(c fiber.Ctx) error { return s.requireAuth(c) }
+
+// CSRFOriginCheck is the Origin-check middleware for other packages' routes.
+func (s *Service) CSRFOriginCheck(c fiber.Ctx) error { return s.csrfOriginCheck(c) }
+
+// PrincipalFrom returns the authenticated principal set by RequireAuth.
+func PrincipalFrom(c fiber.Ctx) *Principal {
+	u := currentUser(c)
+	if u == nil {
+		return nil
+	}
+	return &Principal{
+		ID: u.ID, Email: u.Email, EmailVerified: u.EmailVerifiedAt != nil,
+		Role: u.Role, Status: u.Status, Username: u.Username,
+		DisplayName: u.DisplayName, TrustLevel: u.TrustLevel,
+		TrainerStatus: u.TrainerStatus, IsOfficial: u.IsOfficial,
+		CreatedAt: u.CreatedAt,
+	}
 }
 
 const userSelect = `select u.id::text, u.email, u.password_hash, u.email_verified_at,
 	u.role, u.status, u.totp_secret_encrypted,
-	p.username, p.display_name, p.trust_level, p.trainer_status, p.username_changed_at
+	p.username, p.display_name, p.trust_level, p.trainer_status, p.username_changed_at,
+	u.is_official, u.created_at
 	from users u join profiles p on p.user_id = u.id `
 
 func scanUser(row pgx.Row) (*user, error) {
 	var u user
 	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.EmailVerifiedAt,
 		&u.Role, &u.Status, &u.TOTPSecretEnc,
-		&u.Username, &u.DisplayName, &u.TrustLevel, &u.TrainerStatus, &u.UsernameChangedAt)
+		&u.Username, &u.DisplayName, &u.TrustLevel, &u.TrainerStatus, &u.UsernameChangedAt,
+		&u.IsOfficial, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
