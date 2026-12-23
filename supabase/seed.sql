@@ -31,7 +31,8 @@ insert into public.settings (key, value, description) values
   ('payout_min_vabna_bank',             to_jsonb(10000), 'Minimum payout in Vabna for bank transfer'),
   ('valid_view_seconds',                to_jsonb(30),    'Active visible seconds required for a valid earning view'),
   ('ai_daily_post_limit',               to_jsonb(3),     'Daily AI/MCP post limit (placeholder pending owner decision, REQUIREMENT.md §20)'),
-  ('mcp_publishing_enabled',            to_jsonb(true),  'Emergency switch: allow MCP/AI publishing')
+  ('mcp_publishing_enabled',            to_jsonb(true),  'Emergency switch: allow MCP/AI publishing'),
+  ('media_daily_upload_limit',          to_jsonb(50),    'Maximum image uploads per user per day')
 on conflict (key) do nothing;
 
 -- Initial exchange rate: 100 Vabna = 10 BDT = 1000 poisha.

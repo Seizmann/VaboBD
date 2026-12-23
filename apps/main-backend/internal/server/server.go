@@ -20,11 +20,12 @@ import (
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/buildinfo"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/media"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/posts"
 )
 
 const (
-	bodyLimit   = 1 << 20 // 1 MiB
+	bodyLimit   = 11 << 20 // 11 MiB: 10 MB image upload + multipart overhead (REQUIREMENT §8.2)
 	pingTimeout = 2 * time.Second
 )
 
@@ -100,6 +101,13 @@ func newApp(cfg config.Config, db Pinger, authSvc *auth.Service, logger *slog.Lo
 		authSvc.Register(app)
 		if pool, ok := db.(*pgxpool.Pool); ok {
 			posts.NewService(pool, authSvc).Register(app)
+			storage, err := media.NewStorage(cfg)
+			if err != nil {
+				logger.Error("media storage init failed", slog.String("error", err.Error()))
+			}
+			media.NewService(pool, authSvc, storage, map[string]string{
+				"r2": cfg.R2PublicBaseURL, "b2": cfg.B2PublicBaseURL,
+			}).Register(app)
 		}
 	}
 

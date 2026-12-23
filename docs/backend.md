@@ -214,6 +214,30 @@ Schema is read directly from `supabase/migrations/`; queries live in
 Only foundation-proof queries are included (`ListCategories`, `GetSettingByKey`)
 — feature queries belong to their roadmap steps.
 
+## Media pipeline (roadmap step 6, REQUIREMENT §8)
+
+Every upload goes through the backend; **no original is stored**. Images are
+decoded, resized, and re-encoded to WebP (quality 82), which strips
+EXIF/metadata by construction. Pure-Go encoder (`gen2brain/webp`, MIT) keeps
+the distroless static image — no libvips/cgo. Known limitation: EXIF
+auto-orientation is not applied yet.
+
+| Endpoint | Auth | Notes |
+|---|---|---|
+| `POST /api/v1/media` | session, verified email | multipart `file`, `purpose` inline\|featured\|avatar, `alt_text`. 10 MB max; JPEG/PNG/WebP/GIF sniffed by content (SVG rejected); 40 MP / 12000px caps. Inline long edge ≤1600; featured exactly 1200×630 (featured = OG); avatar 512×512; thumbnail 400 wide. Duplicate (same uploader + processed hash) returns existing media `200`. Daily quota: `media_daily_upload_limit` setting (50) and 200 MB/day → `429`. |
+| `GET /api/v1/media/:id` | public | metadata + public URLs |
+| `PATCH /api/v1/media/:id` | owner/admin | `alt_text` |
+| `DELETE /api/v1/media/:id` | owner/admin | `409 in_use` when referenced by post featured/avatar/post_id |
+| `POST /api/v1/moderation/media/cleanup` | admin | deletes unreferenced media older than 7 days |
+
+Storage: R2 primary, B2 fallback, one S3-compatible abstraction
+(`minio-go`); each row records provider + key. Config groups are
+all-or-nothing: `R2_ACCOUNT_ID/R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY/R2_BUCKET/R2_PUBLIC_BASE_URL`
+or `B2_KEY_ID/B2_APPLICATION_KEY/B2_BUCKET/B2_ENDPOINT/B2_REGION`
+(+ optional `B2_PUBLIC_BASE_URL`). With neither configured, uploads return
+`503 media_not_configured`. Keys: `media/<yyyy>/<mm>/<random>.webp` +
+`-thumb.webp`, served from the public base URL (custom domain + CDN cache).
+
 ## Testing
 
 ```bash
