@@ -12,6 +12,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -o /out/server ./cmd/server
 
 FROM gcr.io/distroless/static-debian12:nonroot
+LABEL org.opencontainers.image.source="https://github.com/Seizmann/VaboBD"
 WORKDIR /app
 COPY --from=build /out/server /app/server
 USER nonroot:nonroot
