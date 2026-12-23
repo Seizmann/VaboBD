@@ -13,8 +13,28 @@ related posts, old-slug 301), `/category/<slug>`, `/tag/<slug>`,
 `/categories`, `/@username` (rewrite to `/profile/<username>`), `/search`
 (honest placeholder until step 11 search; category/tag browsing),
 auth: `/login`, `/register`, `/verify-email`, `/forgot-password`,
-`/reset-password`, `/auth/google/complete`; `/write` placeholder (editor
-step 8); legal stubs (step 16); `/sitemap.xml`, `/robots.txt`, `/feed.xml`.
+`/reset-password`, `/auth/google/complete`; `/write` editor and
+`/my-posts` (step 8, below); legal stubs (step 16); `/sitemap.xml`,
+`/robots.txt`, `/feed.xml`.
+
+## Editor (step 8)
+
+`/write` (login required, email-verified to save/submit) is the animated
+block editor: title, category, tags, excerpt, featured image upload
+(`purpose=featured`, 1200×630 = OG), and a reorderable block list
+(paragraph, heading, image, gallery, quote, code, table, button, callout,
+warning, timeline, accordion, tabs, spoiler, divider, list). Text blocks
+edit through Tiptap (bold/italic/strike/inline-code/link); storage is the
+`packages/blocks` block_json shape (`rich` segments + plain `text`), never
+raw HTML/CSS for regular users. Each block has animation preset
+(fade/slide/zoom/typewriter/gradient/bounce/scroll-reveal), align, colour/
+gradient swatch, radius and shadow pickers. Live preview renders the same
+`<Blocks>` component as the published post (split view on desktop,
+edit/preview tabs on mobile). Drafts autosave ~5s after changes (POST then
+PATCH), with a localStorage backup; `/write?draft=<id>` resumes, `/my-posts`
+lists own posts by status. Submit shows pending-review vs published.
+Image upload goes through the backend pipeline; until R2 env is set the API
+returns `503 media_not_configured` and the editor says so in Bangla.
 
 Public data is server-fetched from the Go API with 60s revalidation and
 degrades to empty states when the API is unreachable — the site renders

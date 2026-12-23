@@ -13,3 +13,14 @@ test("login page renders form", async ({ page }) => {
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByRole("button", { name: /Login/ })).toBeVisible();
 });
+
+test("write page redirects to login when unauthenticated", async ({ page }) => {
+  await page.goto("/write");
+  await page.waitForURL(/\/login/);
+  await expect(page.getByLabel("Email")).toBeVisible();
+});
+
+test("my-posts redirects to login when unauthenticated", async ({ page }) => {
+  await page.goto("/my-posts");
+  await page.waitForURL(/\/login/);
+});

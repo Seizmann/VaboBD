@@ -36,6 +36,30 @@ describe("Blocks renderer", () => {
     expect(html).toContain('href="#"');
   });
 
+  it("renders rich segments, animation and theme safely", () => {
+    const html = renderToString(
+      <Blocks
+        blocks={[
+          {
+            type: "paragraph",
+            text: "মোটা লিংক",
+            rich: [
+              { text: "মোটা", bold: true },
+              { text: " লিংক", href: "javascript:alert(1)" },
+            ],
+            animation: "fade",
+            theme: "gold",
+            align: "center",
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain("<strong>মোটা</strong>");
+    expect(html).not.toContain("javascript:");
+    expect(html).toContain("anim-fade");
+    expect(html).toContain("linear-gradient");
+  });
+
   it("renders table and empty state", () => {
     const html = renderToString(
       <Blocks blocks={[{ type: "table", rows: [["নাম", "দাম"], ["ক", "১০"]] }]} />,

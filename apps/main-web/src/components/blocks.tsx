@@ -1,10 +1,10 @@
-import type { Block } from "@/lib/api";
+import type { CSSProperties, ReactNode } from "react";
+import { BLOCK_THEMES, type Block, type RichSegment } from "@vabobd/blocks";
 
 /*
- * Published-post block renderer (REQUIREMENT §6.2). Block shapes are loose
- * until packages/blocks lands in step 8 (editor) — fields read defensively:
- * text/content, heading level, image url/src + caption/alt, list items,
- * table rows, button label+href, accordion/tabs items, timeline steps.
+ * Published-post block renderer (REQUIREMENT §6.2) — same component the
+ * editor live-preview uses, so preview == published. Schema lives in
+ * packages/blocks; fields still read defensively for older/AI posts.
  * Raw `html` blocks are NEVER injected unsanitized: rendered as escaped
  * text until a sanitizer is added (TODO step 17 hardening).
  */
@@ -20,16 +20,60 @@ function safeHref(v: unknown): string {
   return /^(https?:\/\/|mailto:|\/)/.test(href) ? href : "#";
 }
 
+/** Rich segments -> safe React nodes (never raw HTML). */
+function Rich({ block }: { block: Block }) {
+  const rich = arr(block.rich) as RichSegment[];
+  if (rich.length === 0) return <>{str(block.text) || str(block.content)}</>;
+  return (
+    <>
+      {rich.map((seg, i) => {
+        let node: ReactNode = seg.text ?? "";
+        if (seg.code) node = <code key={i}>{node}</code>;
+        if (seg.strike) node = <s key={i}>{node}</s>;
+        if (seg.italic) node = <em key={i}>{node}</em>;
+        if (seg.bold) node = <strong key={i}>{node}</strong>;
+        if (seg.href) {
+          node = (
+            <a key={i} href={safeHref(seg.href)} rel="noopener noreferrer">
+              {node}
+            </a>
+          );
+        }
+        return <span key={i}>{node}</span>;
+      })}
+    </>
+  );
+}
+
+const SHADOWS = ["none", "0 2px 14px rgba(60,45,20,.12)", "0 8px 28px rgba(60,45,20,.18)", "0 16px 44px rgba(60,45,20,.26)"];
+
+/** Animation preset + theme/align/radius/shadow wrapper (editor pickers). */
+function blockStyle(block: Block): { className: string; style: CSSProperties } {
+  const theme = BLOCK_THEMES.find((t) => t.id === block.theme);
+  const themed = theme && theme.id !== "none";
+  return {
+    className: block.animation && block.animation !== "none" ? `anim-${block.animation}` : "",
+    style: {
+      textAlign: block.align,
+      ...(themed
+        ? { background: theme.background, color: theme.color, padding: "18px 20px", borderRadius: block.radius ?? 18 }
+        : block.radius
+          ? { borderRadius: block.radius }
+          : {}),
+      ...(block.shadow ? { boxShadow: SHADOWS[Math.min(3, block.shadow)] } : {}),
+    },
+  };
+}
+
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
     case "paragraph":
-      return <p>{str(block.text) || str(block.content)}</p>;
+      return <p><Rich block={block} /></p>;
     case "heading": {
       const level = typeof block.level === "number" ? block.level : 2;
-      const text = str(block.text) || str(block.heading) || str(block.content);
-      if (level <= 2) return <h2>{text}</h2>;
-      if (level === 3) return <h3>{text}</h3>;
-      return <h4>{text}</h4>;
+      if (level <= 2) return <h2><Rich block={block} /></h2>;
+      if (level === 3) return <h3><Rich block={block} /></h3>;
+      return <h4><Rich block={block} /></h4>;
     }
     case "image": {
       const src = str(block.url) || str(block.src);
@@ -62,13 +106,13 @@ function BlockView({ block }: { block: Block }) {
     case "quote":
       return (
         <blockquote className="block-quote">
-          {str(block.text) || str(block.quote) || str(block.content)}
+          <Rich block={block} />
           {str(block.cite) ? <footer>— {str(block.cite)}</footer> : null}
         </blockquote>
       );
     case "code":
       return (
-        <pre className="block-code">
+        <pre className="block-code" data-language={str(block.language) || undefined}>
           <code>{str(block.code) || str(block.text) || str(block.content)}</code>
         </pre>
       );
@@ -100,7 +144,11 @@ function BlockView({ block }: { block: Block }) {
     case "button":
       return (
         <p>
-          <a className="block-btn" href={safeHref(block.href ?? block.url)}>
+          <a
+            className={`block-btn${block.variant === "gold" ? " block-btn-gold" : block.variant === "outline" ? " block-btn-outline" : ""}`}
+            href={safeHref(block.href ?? block.url)}
+            rel="noopener noreferrer"
+          >
             {str(block.label) || str(block.text) || "খুলুন"}
           </a>
         </p>
@@ -109,14 +157,14 @@ function BlockView({ block }: { block: Block }) {
       return (
         <div className="callout-box">
           {str(block.title) ? <h3>{str(block.title)}</h3> : null}
-          <p>{str(block.text) || str(block.content)}</p>
+          <p><Rich block={block} /></p>
         </div>
       );
     case "warning":
       return (
         <div className="block-warning" role="note">
           {str(block.title) ? <strong>{str(block.title)} </strong> : null}
-          {str(block.text) || str(block.content)}
+          <Rich block={block} />
         </div>
       );
     case "timeline":
@@ -184,9 +232,14 @@ export function Blocks({ blocks }: { blocks: Block[] | undefined }) {
   }
   return (
     <>
-      {blocks.map((b, i) => (
-        <BlockView key={i} block={b} />
-      ))}
+      {blocks.map((b, i) => {
+        const { className, style } = blockStyle(b);
+        return (
+          <div key={i} className={className || undefined} style={style}>
+            <BlockView block={b} />
+          </div>
+        );
+      })}
     </>
   );
 }
