@@ -11,7 +11,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
-      PORT: ${PORT:-}
+      PORT: ${PORT:-8080}
       BASE_URL: ${BASE_URL:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
     ports:
@@ -38,7 +38,7 @@ services:
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
-      CLOUDFLARE_TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on:
       backend:
         condition: service_started

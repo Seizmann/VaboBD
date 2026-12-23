@@ -65,7 +65,7 @@ them.
 | `PORT` | yes | integer 1–65535 | HTTP listen port (8080 in Docker). |
 | `BASE_URL` | yes | absolute `http(s)` URL | Public API base (`https://api.vabobd.top`); trailing slash trimmed. |
 | `ALLOWED_ORIGINS` | yes | comma-separated origins | CORS allowlist with credentials. Wildcards are rejected. Production: `https://vabobd.top,https://officia.vabobd.top`. Localhost origins only when explicitly listed for development. |
-| `CLOUDFLARE_TUNNEL_TOKEN` | used by compose (`cloudflared` only) | token | Cloudflare Tunnel token passed only to the `cloudflared` container, never to `backend`. |
+| `CLOUDFLARE_TUNNEL_TOKEN` | used by compose (`cloudflared` only) | token | Cloudflare Tunnel token passed only to the `cloudflared` container as `TUNNEL_TOKEN`, never to `backend`. |
 
 `PORT` 8080 and the database settings in `internal/db/db.go` (max 10
 connections, 5s connect timeout, 30m max lifetime, simple query protocol) are

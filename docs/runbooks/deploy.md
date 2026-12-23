@@ -18,10 +18,11 @@ Covers the home-server Docker setup, both deployment paths (`pull` and
   passed into the `backend` container environment (interpolated from `.env` via
   `--env-file`).
 - **cloudflared** — pinned to `cloudflare/cloudflared:2026.12.2` (overridable
-  via `CLOUDFLARED_IMAGE`), runs the Cloudflare Tunnel with only
-  `CLOUDFLARE_TUNNEL_TOKEN` in its environment, and routes `api.vabobd.top` to
-  `http://backend:8080` (configure the public hostname in the Cloudflare
-  dashboard). No router ports are opened.
+  via `CLOUDFLARED_IMAGE`), runs the Cloudflare Tunnel receiving
+  `CLOUDFLARE_TUNNEL_TOKEN` from `.env` as `TUNNEL_TOKEN` (the only variable in
+  its environment), and routes `api.vabobd.top` to `http://backend:8080`
+  (configure the public hostname in the Cloudflare dashboard). No router ports
+  are opened.
 
 Images are published by `.github/workflows/backend-image.yml` on push to
 `main` to `ghcr.io/seizmann/vabobd-backend` with `latest` and the commit-SHA
@@ -47,10 +48,13 @@ tag. Pull requests never push images.
 - `infra/.deploy.lock` (gitignored) prevents concurrent deploys via `flock`.
 
 GHCR is a private package by default. On the home server either log in once
-with a GitHub token that has `read:packages`:
+with a GitHub token that has `read:packages` (enter the token at the password
+prompt, or feed it via `--password-stdin` so it stays out of shell history):
 
 ```bash
-echo '<token>' | docker login ghcr.io -u <github-username> --password-stdin
+docker login ghcr.io -u <github-username>
+# or non-interactively (reading from stdin / a secret store, never inline):
+docker login ghcr.io -u <github-username> --password-stdin
 ```
 
 or set the package visibility to public in GitHub so `docker pull` works
@@ -61,7 +65,8 @@ without credentials. Never put a registry token in `.env` or Git.
 - Docker Engine with the Compose plugin, `curl`, `flock` (util-linux), `git`.
 - Outbound HTTPS access to `ghcr.io` and Cloudflare.
 - Cloudflare Tunnel created for `api.vabobd.top` with the token placed in
-  `.env` as `CLOUDFLARE_TUNNEL_TOKEN`. Public hostname service URL:
+  `.env` as `CLOUDFLARE_TUNNEL_TOKEN` (passed into the `cloudflared` container
+  as `TUNNEL_TOKEN`). Public hostname service URL:
   `http://backend:8080` (or `http://backend:${PORT}` if `PORT` is changed).
 - The Supabase database has all migrations applied (Supabase GitHub
   integration applies `supabase/migrations/` on deploy).
