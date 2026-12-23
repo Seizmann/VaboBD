@@ -46,3 +46,8 @@ Thumbs.db
 
 # Go build binaries
 apps/main-backend/server
+
+# Deploy script state and lock
+infra/.deploy-state
+infra/.deploy-state.tmp
+infra/.deploy.lock

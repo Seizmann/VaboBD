@@ -33,7 +33,7 @@ This does not transfer copyright ownership, does not license the VaboBD name, lo
 
 ## Local development
 
-Prerequisites: Node.js 22+, pnpm (version pinned in `package.json`), Go 1.22+, Docker.
+Prerequisites: Node.js 22+, pnpm (version pinned in `package.json`), Go 1.27+, Docker.
 
 ```bash
 pnpm install --frozen-lockfile

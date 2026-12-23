@@ -1,3 +1,54 @@
-# Placeholder. The backend and cloudflared services are added in roadmap step 3
-# (REQUIREMENT.md §15.1).
-services: {}
+# Production compose for the VaboBD backend on the home server
+# (REQUIREMENT.md §15.1). Run through infra/deploy.sh so .env is validated and
+# the image reference is pinned. The port is bound to loopback only: public
+# traffic arrives through Cloudflare Tunnel, never a public port.
+
+name: vabobd
+
+services:
+  backend:
+    image: ${BACKEND_IMAGE_REF:-ghcr.io/seizmann/vabobd-backend:latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      PORT: ${PORT:-8080}
+      BASE_URL: ${BASE_URL:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    ports:
+      - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.12.2}
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      backend:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
