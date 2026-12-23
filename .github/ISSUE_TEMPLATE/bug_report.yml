@@ -1,0 +1,48 @@
+name: Bug report
+description: Report something that is broken
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do not include secrets, credentials, or personal data.
+        Security vulnerabilities go through private vulnerability reporting — see SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Branch/commit, browser or device, app (main-web, admin, main-backend, mcp), logs.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - apps/main-web
+        - apps/admin
+        - apps/main-backend
+        - apps/mcp
+        - packages
+        - infra / CI
+        - docs
+        - other
+    validations:
+      required: true

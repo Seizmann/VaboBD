@@ -1,0 +1,34 @@
+name: Feature request
+description: Propose a new feature or roadmap change
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        REQUIREMENT.md is the source of truth. For anything that changes a [DECISION] or resolves an [OPEN] item, the owner must decide first. Do not include secrets.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user or project problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should change? Link the relevant REQUIREMENT.md section or roadmap item.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional — simpler approaches, or why doing nothing is not enough.
+  - type: textarea
+    id: requirement-impact
+    attributes:
+      label: REQUIREMENT.md impact
+      description: Does this change a [DECISION], change a [DEFAULT], or resolve an [OPEN] item?
+    validations:
+      required: true

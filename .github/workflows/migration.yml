@@ -1,0 +1,65 @@
+name: Migration validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: migration-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  migrations:
+    name: Apply migrations to an empty PostgreSQL database
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: vabobd
+          POSTGRES_PASSWORD: vabobd_ci
+          POSTGRES_DB: vabobd_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vabobd -d vabobd_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: vabobd
+      PGPASSWORD: vabobd_ci
+      PGDATABASE: vabobd_ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Apply migrations in order
+        run: |
+          shopt -s nullglob
+          migrations=(supabase/migrations/*.sql)
+          if [ "${#migrations[@]}" -eq 0 ]; then
+            echo "No migrations yet (added in roadmap step 2). Nothing to apply."
+            exit 0
+          fi
+          for file in "${migrations[@]}"; do
+            echo "Applying $file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+          done
+
+      - name: Apply seed.sql if it has statements
+        run: |
+          if [ -f supabase/seed.sql ] && grep -vqE '^[[:space:]]*(--.*)?$' supabase/seed.sql; then
+            echo "Applying supabase/seed.sql"
+            psql -v ON_ERROR_STOP=1 -f supabase/seed.sql
+          else
+            echo "supabase/seed.sql has no executable statements yet; skipped."
+          fi

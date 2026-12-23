@@ -1,0 +1,21 @@
+{
+  "name": "vabobd",
+  "version": "0.0.0",
+  "private": true,
+  "description": "VaboBD — Bangla community blogging platform",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@11.2.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.17"
+  }
+}

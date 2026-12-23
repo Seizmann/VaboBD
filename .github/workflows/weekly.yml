@@ -1,0 +1,133 @@
+name: Weekly checks
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: weekly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  full-suite:
+    name: Full test suite
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: vabobd
+          POSTGRES_PASSWORD: vabobd_ci
+          POSTGRES_DB: vabobd_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vabobd -d vabobd_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://vabobd:vabobd_ci@localhost:5432/vabobd_ci?sslmode=disable
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: vabobd
+      PGPASSWORD: vabobd_ci
+      PGDATABASE: vabobd_ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend lint, typecheck, test, build
+        run: pnpm check
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/main-backend/go.mod
+          cache: false
+
+      - name: Apply migrations
+        run: |
+          shopt -s nullglob
+          migrations=(supabase/migrations/*.sql)
+          if [ "${#migrations[@]}" -eq 0 ]; then
+            echo "No migrations yet (added in roadmap step 2)."
+            exit 0
+          fi
+          for file in "${migrations[@]}"; do
+            echo "Applying $file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+          done
+
+      - name: Backend format, vet, tests (race, integration)
+        working-directory: apps/main-backend
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+          go vet ./...
+          go test -race -tags=integration -count=1 ./...
+
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: pnpm audit
+        run: pnpm audit --audit-level=high
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+
+      - name: govulncheck
+        working-directory: apps/main-backend
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  backup-restore:
+    name: Backup restore test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Backup restore test
+        run: |
+          echo "Backup-restore test is not implemented yet (roadmap steps 15 and 17). Skipped."
