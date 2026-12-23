@@ -89,6 +89,45 @@ outbox worker); step 4 only queues `email_outbox` rows.
 `/auth/google/callback` as a [DEFAULT]; the implemented path follows the
 `/api/v1` API prefix — flagged for owner confirmation, REQUIREMENT unchanged.
 
+### Posts endpoints (roadmap step 5)
+
+Hybrid trust model (REQUIREMENT §4.2): new verified users submit to
+`pending` review; trusted/admin/official publish directly. Post states:
+`draft → pending → published / rejected`, plus moderator `hidden`.
+`view_count` is **not** incremented yet — view tracking is roadmap step 13.
+Slugs auto-generate from ASCII title words (Bangla-only titles get
+`post-<random>`; authors may set an explicit slug). Slug change after
+publishing writes a redirect; the API answers old slugs with `301`.
+Every `PATCH` writes a `post_revisions` row with the previous version.
+A major edit (title or `block_json`) of a published post by a non-trusted
+author returns it to `pending`. Block types are allowlisted; the raw
+`html` block is admin/official only (§6.3). Daily limit for new users
+comes from the `new_user_daily_post_limit` setting (UTC day, approximated
+from `updated_at` of non-draft posts — no `submitted_at` column yet).
+Auto-trust on approval uses `trusted_min_approved_posts` /
+`trusted_min_account_age_days` settings and requires no rejected/hidden
+posts. Featuring is admin-only. Non-owner access to a draft is `404`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/categories` | Active categories in display order with published `post_count`. |
+| GET | `/api/v1/tags?limit=` | Popular tags by published post count. |
+| GET | `/api/v1/posts?sort=recent\|hot\|featured&category=&tag=&author=&cursor=&limit=` | Published only, cursor pagination, limit 1–50 (default 20), no `block_json` in list items. |
+| GET | `/api/v1/posts/:slug` | Published post with `block_json`; old slug → `301` to current slug. |
+| POST | `/api/v1/posts` | Auth + verified email. Creates a **draft**. `{title, category_slug, tags?, block_json, excerpt?, featured_media_id?, slug?}`. |
+| GET | `/api/v1/me/posts?status=` | Own posts, all statuses. |
+| GET | `/api/v1/me/posts/:id` | Own post incl. draft/rejection reason. |
+| PATCH | `/api/v1/posts/:id` | Own (or admin). Revision written; slug redirect on rename after publish. |
+| POST | `/api/v1/posts/:id/submit` | Draft/rejected → `pending`, or `published` when trusted/admin/official. `409 duplicate_title`, `429 daily_post_limit`. |
+| POST | `/api/v1/posts/:id/unpublish` | Published → draft. |
+| DELETE | `/api/v1/posts/:id` | Soft delete. |
+| GET | `/api/v1/moderation/pending` | Moderator/admin queue, oldest first. |
+| POST | `/api/v1/moderation/posts/:id/approve` | → published; increments author `approved_post_count`; may auto-trust. |
+| POST | `/api/v1/moderation/posts/:id/reject` | `{reason}` required → rejected. |
+| POST | `/api/v1/moderation/posts/:id/hide` / `unhide` | Hidden ⇄ published. |
+| POST | `/api/v1/moderation/posts/:id/feature` | Admin only. `{featured: bool}`. |
+
+
 Unknown paths return `404 not_found`; unsupported methods on a known path
 return `405 method_not_allowed`; panics return `500 internal_error` after being
 logged with a stack trace and no panic value.

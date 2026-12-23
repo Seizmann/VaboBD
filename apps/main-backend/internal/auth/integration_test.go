@@ -86,10 +86,7 @@ func setupIntegration(t *testing.T) (*Service, *pgxpool.Pool, *fiber.App) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx,
-		`truncate users, email_outbox restart identity cascade`); err != nil {
-		t.Fatalf("truncate: %v", err)
-	}
+	// No truncate: integration packages run in parallel against one database.
 	cfg := config.Config{
 		BaseURL:            "https://api.vabobd.top",
 		AllowedOrigins:     []string{"https://vabobd.top"},
@@ -107,8 +104,8 @@ func outboxToken(t *testing.T, pool *pgxpool.Pool, template string) string {
 	t.Helper()
 	var payload []byte
 	err := pool.QueryRow(context.Background(),
-		`select payload from email_outbox where template = $1 order by created_at desc limit 1`,
-		template).Scan(&payload)
+		`select payload from email_outbox where template = $1 and lower(to_email) = $2 order by created_at desc limit 1`,
+		template, "sijan@example.com").Scan(&payload)
 	if err != nil {
 		t.Fatalf("outbox %s: %v", template, err)
 	}

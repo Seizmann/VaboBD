@@ -20,6 +20,7 @@ import (
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/buildinfo"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/posts"
 )
 
 const (
@@ -97,6 +98,9 @@ func newApp(cfg config.Config, db Pinger, authSvc *auth.Service, logger *slog.Lo
 	app.Get("/api/v1/health", apiHealth)
 	if authSvc != nil {
 		authSvc.Register(app)
+		if pool, ok := db.(*pgxpool.Pool); ok {
+			posts.NewService(pool, authSvc).Register(app)
+		}
 	}
 
 	return app
