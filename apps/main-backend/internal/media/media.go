@@ -270,7 +270,7 @@ func (s *Service) patch(c fiber.Ctx) error {
 	updated, err := scanMedia(s.pool.QueryRow(c.Context(),
 		`update media set alt_text = $2 where id = $1::uuid
 		 returning id::text, uploader_id::text, provider, storage_key, thumbnail_key,
-			width, height, byte_size, content_hash, alt_text, created_at`,
+			width, height, byte_size, content_hash, purpose, alt_text, created_at`,
 		row.ID, strings.TrimSpace(*body.AltText)))
 	if err != nil {
 		return internalErr(c)
