@@ -508,3 +508,14 @@ details.block-details summary{font-weight:700;cursor:pointer}
 .wallet-minus{color:#b3261e;white-space:nowrap}
 .wallet-subtitle{font-size:17px;margin:26px 0 12px;color:var(--green)}
 .wallet-form{max-width:520px;margin-top:18px}
+
+/* ---------- Legal / info pages ---------- */
+.legal-body { line-height: 1.9; font-size: 15.5px; color: #2c251b; }
+.legal-body h2 { font-family: "Noto Serif Bengali", Georgia, serif; color: var(--green); font-size: 20px; margin: 28px 0 8px; }
+.legal-body h2:first-of-type { margin-top: 8px; }
+.legal-body p { margin: 0 0 12px; }
+.legal-body ul { margin: 0 0 14px; padding-left: 22px; }
+.legal-body li { margin-bottom: 6px; }
+.legal-body a { color: var(--green); font-weight: 600; text-decoration: underline; }
+.legal-updated { color: var(--muted); font-size: 13.5px; margin-bottom: 18px; }
+.legal-callout { background: var(--cream-2); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin: 16px 0; }

@@ -60,6 +60,9 @@ export function Footer() {
           <Link href="/contact">যোগাযোগ</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
+          <Link href="/content-policy">Content Policy</Link>
+          <Link href="/earning-rules">Earning Rules</Link>
+          <Link href="/ai-policy">AI Policy</Link>
           <Link href="/feed.xml">RSS</Link>
         </div>
         <hr />
