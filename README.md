@@ -1,61 +1,102 @@
-# VaboBD
+<div align="center">
 
-**তোমার প্রতিটা ভাবনার মূল্য আছে।** — Every thought of yours has value.
+<img src="docs/assets/banner.svg" alt="VaboBD.top — Bangla community blogging platform" width="100%"/>
 
-VaboBD ([vabobd.top](https://vabobd.top)) is a Bangla community blogging platform: anyone can read, registered users can write, trusted users publish directly, and Trainers earn **Vabna (ভাবনা)** from valid views on their posts. An official AI account publishes posts through an MCP server.
+**Every thought of yours has value.**
 
-## Status
+[![CI](https://github.com/Seizmann/VaboBD/actions/workflows/ci.yml/badge.svg)](https://github.com/Seizmann/VaboBD/actions/workflows/ci.yml)
+[![Integration](https://github.com/Seizmann/VaboBD/actions/workflows/integration.yml/badge.svg)](https://github.com/Seizmann/VaboBD/actions/workflows/integration.yml)
+[![E2E](https://github.com/Seizmann/VaboBD/actions/workflows/e2e.yml/badge.svg)](https://github.com/Seizmann/VaboBD/actions/workflows/e2e.yml)
+[![Security](https://github.com/Seizmann/VaboBD/actions/workflows/security.yml/badge.svg)](https://github.com/Seizmann/VaboBD/actions/workflows/security.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-0a3d2c.svg)](LICENSE)
 
-**Live, building out.** Roadmap steps 1–16 are done and deployed: foundation, schema, backend, auth, posts API, media pipeline, main web, editor, engagement, moderation + admin SPA (`docs/admin.md`), search (`docs/search.md`), email via Brevo (`docs/email.md`), wallet/Vabna earning (`docs/wallet.md`), payouts (`docs/payouts.md`), the MCP server (`docs/mcp.md`), and legal/info pages. Live surfaces: main web on Vercel at [vabobd.top](https://vabobd.top), Go backend on the home server behind Cloudflare Tunnel at api.vabobd.top, admin SPA at officia.vabobd.top, and the MCP server on Manufact at mcp.vabobd.top with OAuth 2.1 login + consent on vabobd.top (`docs/mcp-oauth.md`). Step 17 (hardening: E2E/visual/accessibility/load tests, backup + restore, monitoring/alerts, staging) is in progress. Step 18 (launch: seed content, Founding Trainer recruitment, Search Console/analytics) is next.
+[**Live site**](https://vabobd.top) · [Admin panel](https://officia.vabobd.top) · [API health](https://api.vabobd.top/healthz) · [MCP server](https://mcp.vabobd.top/health) · [Requirements](REQUIREMENT.md) · [Contributing](CONTRIBUTING.md)
 
-- Product requirements and roadmap: [`REQUIREMENT.md`](REQUIREMENT.md)
-- Agent and contributor rules: [`AGENTS.md`](AGENTS.md)
-- Contribution workflow and licence rule: [`CONTRIBUTING.md`](CONTRIBUTING.md)
-- Backend architecture, config, and endpoints: [`docs/backend.md`](docs/backend.md)
-- Deploy runbook: [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md)
-- Backup and restore: [`docs/backup-restore.md`](docs/backup-restore.md)
-- Monitoring and alerts: [`docs/monitoring.md`](docs/monitoring.md)
+</div>
 
-## Stack
+---
 
-| Layer | Choice |
-|---|---|
-| Main web | Next.js (App Router) + TypeScript — Vercel — `vabobd.top` |
-| Admin panel | React + Vite + TypeScript (SPA) — Vercel (static) — `officia.vabobd.top` |
-| Backend API | Go + Fiber, `pgx` + `sqlc` — home server, Docker + Cloudflare Tunnel — `api.vabobd.top` |
-| MCP server | TypeScript (Node.js) — Manufact — `mcp.vabobd.top` |
-| Database | Supabase PostgreSQL (database only; auth is custom in Go) |
-| Image storage | Cloudflare R2 (primary) + Backblaze B2 (archive) |
-| Email | Brevo (transactional only) |
+## About
+
+**VaboBD** is a Bangla-first community blogging platform. Anyone can read; registered users write with an animated block editor; trusted users publish directly; and **Trainers** earn **Vabna**, the platform's internal currency, from valid views on their posts — redeemable through mobile banking and bank payouts. An official AI account publishes through a Model Context Protocol (MCP) server, with a visible AI label on every AI-assisted post.
+
+The platform is live and in active development. Product decisions, defaults, and the roadmap live in [`REQUIREMENT.md`](REQUIREMENT.md), which is the single source of truth for this repository.
+
+## Highlights
+
+- **Animated block editor** — 16 block types (headings, callouts, timelines, accordions, tables, galleries, and more) with animation presets, themes, and live preview. One shared schema in `packages/blocks` drives the editor, published rendering, admin preview, and MCP tools.
+- **Trust-based publishing** — new users' posts go to review; trusted users publish directly; Trainer status, trust level, and staff role are three independent axes.
+- **Vabna wallet and payouts** — integer-only accounting, append-only ledger, 30-day earning hold, idempotent payout requests, encrypted payout destinations.
+- **Valid-view earning** — a view earns only after 30 seconds of active, visible reading plus scroll; author, staff, and bot views are excluded; raw IP addresses are never stored.
+- **Bangla + Banglish search** — PostgreSQL full-text search with trigram typo tolerance and admin-extendable synonyms (searching `bkash` finds the Bangla spelling).
+- **Custom authentication** — email/password and Google sign-in implemented in Go, opaque revocable sessions, TOTP two-factor for staff. No third-party auth provider.
+- **Image pipeline** — every upload passes through the backend: resized, re-encoded to WebP, metadata stripped, originals never stored.
+- **MCP server with OAuth 2.1** — AI clients connect with a login and consent flow on the main site and publish through the backend's internal API. No database access, no wallet access.
+- **Moderation and admin** — separate admin SPA with mandatory TOTP, audit-logged mutations, trainer applications, payout management, and search insights.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Reader["Reader / Writer"] --> Web["main-web<br/>Next.js · Vercel<br/>vabobd.top"]
+    Staff["Admin / Moderator"] --> Admin["admin<br/>React + Vite SPA · Vercel<br/>officia.vabobd.top"]
+    AI["AI client"] --> MCP["mcp<br/>TypeScript · Manufact<br/>mcp.vabobd.top"]
+    Web --> API["main-backend<br/>Go + Fiber · home server<br/>api.vabobd.top"]
+    Admin --> API
+    MCP -->|"internal API"| API
+    API --> DB[("Supabase<br/>PostgreSQL")]
+    API --> R2["Cloudflare R2<br/>media.vabobd.top"]
+    API --> Brevo["Brevo<br/>transactional email"]
+```
+
+Only the Go backend holds database, storage, and email credentials. The frontends and the MCP server never touch the database directly.
+
+## Tech stack
+
+| Layer | Technology | Hosting |
+|---|---|---|
+| Main web | Next.js (App Router), TypeScript, Tiptap | Vercel — [vabobd.top](https://vabobd.top) |
+| Admin panel | React, Vite, TypeScript (static SPA) | Vercel — [officia.vabobd.top](https://officia.vabobd.top) |
+| Backend API | Go, Fiber, pgx, sqlc | Home server, Docker + Cloudflare Tunnel — api.vabobd.top |
+| MCP server | TypeScript, Express, MCP SDK | Manufact — mcp.vabobd.top |
+| Database | PostgreSQL (Supabase, database only) | Supabase |
+| Media storage | Cloudflare R2 (primary), Backblaze B2 (archive) | media.vabobd.top |
+| Email | Brevo transactional API with outbox retries | — |
+| Monorepo | pnpm workspaces, Turborepo | — |
 
 ## Repository layout
 
 ```text
 apps/
-  main-web/       Next.js public site
-  admin/          React + Vite admin panel (SPA, builds to dist/)
-  main-backend/   Go API, Docker, sqlc
-  mcp/            TypeScript MCP server
+  main-web/        Next.js public site and editor
+  admin/           React + Vite admin panel (SPA, static dist/)
+  main-backend/    Go API (Fiber, pgx, sqlc), Docker image
+  mcp/             TypeScript MCP server for AI publishing
 packages/
-  ui/             shared design components (main-web + admin)
-  blocks/         post block schema + rendering (single source of truth)
-  api-client/     shared API types + client
-  config/         shared TS/lint config
-supabase/         migrations/ + seed.sql
-infra/            docker-compose, deploy.sh, backup
-tests/            e2e, visual, load
-docs/             decisions, runbooks
-.github/          workflows, PR/issue templates, dependabot
+  blocks/          Post block schema — single source of truth
+  api-client/      Shared API types and client
+  ui/              Shared design components
+  config/          Shared TypeScript / lint configuration
+supabase/
+  migrations/      Database migrations (the only way schema changes)
+  seed.sql         Local/preview seed data
+infra/             Docker Compose, deploy and backup scripts
+tests/             Playwright E2E, visual, and load tests
+docs/              Architecture, runbooks, and operations guides
 ```
 
-## Prerequisites
+Each app has its own README: [main-web](apps/main-web/README.md) · [main-backend](apps/main-backend/README.md) · [admin](apps/admin/README.md) · [mcp](apps/mcp/README.md).
+
+## Getting started
+
+### Prerequisites
 
 - Node.js 22 or newer
-- pnpm (the version is pinned in `package.json` → `packageManager`)
-- Go 1.27 or newer (for `apps/main-backend`)
-- Docker (for local PostgreSQL and container work)
+- pnpm (version pinned in `package.json` via `packageManager`)
+- Go 1.27 or newer (backend)
+- Docker (local PostgreSQL and container work)
 
-## Development
+### Install and check
 
 ```bash
 pnpm install --frozen-lockfile
@@ -63,9 +104,11 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
+# or everything at once:
+pnpm check
 ```
 
-Backend:
+### Backend
 
 ```bash
 cd apps/main-backend
@@ -73,21 +116,42 @@ go vet ./...
 go test -race ./...
 ```
 
-The workspace apps are empty skeletons, so the root tasks run nothing until a workspace package defines them.
+### Configuration
 
-Copy `.env.example` to `.env` for local use. Never commit `.env` files. Only the Go backend on the home server holds database, storage, and email secrets.
+Copy `.env.example` to `.env` for local development and fill in values for the apps you run. **Never commit `.env` files or real secret values** — this repository is public. Only the backend environment holds database, storage, and email secrets; frontends receive public configuration only.
 
-## Workflow
+## Development workflow
 
-- One branch per feature/step/roadmap item. Never work or push directly on `main`.
-- Open a pull request; all CI checks must pass; a human reviews and merges every PR. An agent must never merge its own PR.
-- Database changes only via migrations in `supabase/migrations/`; never edit an applied migration.
-- See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md) for the full rules.
+- One branch per feature, fix, or roadmap item. Never push directly to `main`.
+- Every change lands through a pull request with a human review. All 10 required CI checks must pass: frontend lint/typecheck/test/build, Go format/vet/lint/test (race), integration tests against real PostgreSQL, migrations on an empty database, Playwright E2E, gitleaks, dependency review, CodeQL (TypeScript and Go), and Docker image scan.
+- Database changes only through migrations in `supabase/migrations/`; never edit an applied migration.
+- Auth and wallet code require extra scrutiny and tests.
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the contribution and licence rules and [`AGENTS.md`](AGENTS.md) for contributor and agent conventions.
+
+## Deployment
+
+| Surface | How it ships |
+|---|---|
+| main-web, admin | Vercel, deployed from `main` |
+| main-backend | GHCR image (`ghcr.io/seizmann/vabobd-backend`) pulled on the home server via `infra/deploy.sh`, exposed through Cloudflare Tunnel |
+| mcp | Manufact, production deploys from `main` only |
+| Database | Supabase migrations applied from `supabase/migrations/` |
+
+Operational guides: [deploy runbook](docs/runbooks/deploy.md) · [backup and restore](docs/backup-restore.md) · [monitoring](docs/monitoring.md) · [backend](docs/backend.md) · [admin](docs/admin.md) · [search](docs/search.md) · [email](docs/email.md) · [wallet](docs/wallet.md) · [payouts](docs/payouts.md) · [MCP](docs/mcp.md) · [MCP OAuth](docs/mcp-oauth.md).
 
 ## Security
 
-Report vulnerabilities privately — see [`SECURITY.md`](SECURITY.md). Never open a public issue for a security problem.
+Please report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md). Do not open a public issue for a security problem.
 
-## Licence
+## License
 
-Code is licensed under **AGPL-3.0** — see [`LICENSE`](LICENSE). The VaboBD name, logo, and design identity are not covered by the code licence; clones must use a different name and brand. Site content belongs to its authors.
+Code is licensed under **AGPL-3.0** — see [`LICENSE`](LICENSE). Anyone running a modified version as a network service must offer its source to its users.
+
+The VaboBD name, logo, and design identity are **not** covered by the code licence; forks and clones must use a different name and brand. Site content belongs to its authors, and user data is not licensed to anyone.
+
+<div align="center">
+
+Built in Bangladesh, for Bangla readers and writers everywhere.
+
+</div>
