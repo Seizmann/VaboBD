@@ -16,26 +16,32 @@ import (
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/notify"
 )
 
-// Trainer applications: admin side only. There is no user-facing apply
-// endpoint yet (nothing creates trainer_applications rows or sets
-// profiles.trainer_status='pending'), so until that lands this queue only
-// fills from direct inserts. Approving sets trainer_status='approved';
-// rejecting returns a pending profile to 'none' (an already-approved
-// Trainer is never stripped by rejecting a stray application).
+// Trainer applications: admin review side. Users apply through
+// POST /api/v1/me/trainer-application (trainer_apply.go), which creates
+// the pending row and sets profiles.trainer_status='pending'. Approving
+// sets trainer_status='approved'; rejecting returns a pending profile to
+// 'none' (an already-approved Trainer is never stripped by rejecting a
+// stray application).
 
 var applicationStatuses = map[string]bool{"pending": true, "approved": true, "rejected": true}
 
 type trainerApplication struct {
-	ID           string     `json:"id"`
-	UserID       string     `json:"user_id"`
-	Status       string     `json:"status"`
-	Message      string     `json:"message"`
-	ReviewedBy   *string    `json:"reviewed_by"`
-	ReviewReason *string    `json:"review_reason"`
-	ReviewedAt   *time.Time `json:"reviewed_at"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
-	User         struct {
+	ID           string  `json:"id"`
+	UserID       string  `json:"user_id"`
+	Status       string  `json:"status"`
+	Message      string  `json:"message"`
+	SamplePostID *string `json:"sample_post_id"`
+	// Sample post summary for the reviewer (null when no sample or the
+	// post was deleted).
+	SamplePostSlug   *string    `json:"sample_post_slug"`
+	SamplePostTitle  *string    `json:"sample_post_title"`
+	SamplePostStatus *string    `json:"sample_post_status"`
+	ReviewedBy       *string    `json:"reviewed_by"`
+	ReviewReason     *string    `json:"review_reason"`
+	ReviewedAt       *time.Time `json:"reviewed_at"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	User             struct {
 		Username          string `json:"username"`
 		DisplayName       string `json:"display_name"`
 		Email             string `json:"email"`
@@ -46,15 +52,18 @@ type trainerApplication struct {
 
 const trainerApplicationSelect = `
 select ta.id::text, ta.user_id::text, ta.status, ta.message,
+  ta.sample_post_id::text, sp.slug, sp.title, sp.status,
   ta.reviewed_by::text, ta.review_reason, ta.reviewed_at, ta.created_at, ta.updated_at,
   p.username, p.display_name, u.email, p.trainer_status, p.is_founding_trainer
 from trainer_applications ta
 join users u on u.id = ta.user_id
-join profiles p on p.user_id = ta.user_id `
+join profiles p on p.user_id = ta.user_id
+left join posts sp on sp.id = ta.sample_post_id `
 
 func scanTrainerApplication(row pgx.Row) (*trainerApplication, error) {
 	var v trainerApplication
 	err := row.Scan(&v.ID, &v.UserID, &v.Status, &v.Message,
+		&v.SamplePostID, &v.SamplePostSlug, &v.SamplePostTitle, &v.SamplePostStatus,
 		&v.ReviewedBy, &v.ReviewReason, &v.ReviewedAt, &v.CreatedAt, &v.UpdatedAt,
 		&v.User.Username, &v.User.DisplayName, &v.User.Email,
 		&v.User.TrainerStatus, &v.User.IsFoundingTrainer)

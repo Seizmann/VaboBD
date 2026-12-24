@@ -29,7 +29,7 @@ How to read markers in `REQUIREMENT.md`:
 11. **Never claim work is done, live, or verified without actually running the tests / checking the live page.** State exactly what was verified.
 12. **Keep PRs small enough for a human to review.**
 
-GitHub branch protection for `main` (require a PR, require CI checks, require at least one human review, block direct pushes) is owner setup and is **not enabled yet**. Until it is enabled, follow the same rules manually: never work or push directly on `main`. If branch protection is missing, report it to the owner — do not work around it.
+GitHub branch protection for `main` **is enabled** (ruleset "Protect main", verified 2026-12-23): 1 approving review required, squash merges only, conversation resolution required, 10 required status checks, and no bypass for anyone. Direct pushes to `main` are blocked by GitHub, not just by convention — still never attempt them, and never work around the ruleset (e.g. by asking for it to be disabled to land a change).
 
 ## Project rules (REQUIREMENT.md)
 

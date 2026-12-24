@@ -211,15 +211,25 @@ func totpCode(secret string, at time.Time) (string, error) {
 
 // verifyTOTP accepts the current step and one step either side (clock skew).
 func verifyTOTP(secret, code string, at time.Time) bool {
+	_, ok := verifyTOTPStep(secret, code, at)
+	return ok
+}
+
+// verifyTOTPStep is verifyTOTP plus the matched time-step counter
+// (at.Unix()/30, adjusted for the skew window). Replay protection
+// records the highest accepted step per user and rejects any code at
+// or below it, so each code works exactly once even though it stays
+// "valid" for its whole step.
+func verifyTOTPStep(secret, code string, at time.Time) (step int64, ok bool) {
 	code = strings.TrimSpace(code)
 	if len(code) != 6 {
-		return false
+		return 0, false
 	}
-	for _, delta := range []time.Duration{-30 * time.Second, 0, 30 * time.Second} {
-		want, err := totpCode(secret, at.Add(delta))
+	for _, deltaSteps := range []int64{-1, 0, 1} {
+		want, err := totpCode(secret, at.Add(time.Duration(deltaSteps)*30*time.Second))
 		if err == nil && subtle.ConstantTimeCompare([]byte(code), []byte(want)) == 1 {
-			return true
+			return at.Unix()/30 + deltaSteps, true
 		}
 	}
-	return false
+	return 0, false
 }

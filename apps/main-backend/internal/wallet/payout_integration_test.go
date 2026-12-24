@@ -3,7 +3,10 @@
 package wallet
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -661,4 +664,177 @@ func TestIntegrationPayoutAdminOnlyModeratorForbidden(t *testing.T) {
 		t.Fatalf("admin detail: %d %v", status, body)
 	}
 	assertReconciled(t, pool, userID)
+}
+
+// --- step 17: payout method encryption at rest ---
+
+func rawPayload(t *testing.T, pool *pgxpool.Pool, methodID string) []byte {
+	t.Helper()
+	var raw []byte
+	if err := pool.QueryRow(context.Background(),
+		`select encrypted_payload from payout_methods where id = $1::uuid`,
+		methodID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestIntegrationPayoutMethodEncryptionAtRest(t *testing.T) {
+	pool, app, svc := setup(t)
+	userC, _ := signupVerified(t, pool, app, "penc")
+
+	status, body := addMethod(t, userC, "bank", "123456789012")
+	if status != 201 {
+		t.Fatalf("create bank method: %d %v", status, body)
+	}
+	methodID := methodIDOf(t, body)
+
+	// Stored blob is the versioned envelope and contains no plaintext.
+	raw := rawPayload(t, pool, methodID)
+	if !bytes.Contains(raw, []byte(`"alg":"aes-256-gcm"`)) {
+		t.Fatalf("stored payload is not an encrypted envelope: %s", raw)
+	}
+	for _, secret := range []string{"123456789012", "Test User", "Test Bank", "Dhaka"} {
+		if bytes.Contains(raw, []byte(secret)) {
+			t.Fatalf("stored payload leaks %q: %s", secret, raw)
+		}
+	}
+
+	// List: masked, name fields decrypted server-side, no number/branch.
+	status, body = userC.do("GET", "/api/v1/me/payout-methods", "")
+	if status != 200 {
+		t.Fatalf("list: %d %v", status, body)
+	}
+	listed := body["payout_methods"].([]any)[0].(map[string]any)
+	if listed["masked_value"] != "••••9012" || listed["account_name"] != "Test User" ||
+		listed["bank_name"] != "Test Bank" {
+		t.Fatalf("listed method: %v", listed)
+	}
+	if _, leaked := listed["account_number"]; leaked {
+		t.Fatalf("list leaked account_number: %v", listed)
+	}
+	if _, leaked := listed["branch_name"]; leaked {
+		t.Fatalf("list leaked branch_name: %v", listed)
+	}
+
+	// Owner detail decrypts in full.
+	status, body = userC.do("GET", "/api/v1/me/payout-methods/"+methodID, "")
+	detail := body["payout_method"].(map[string]any)
+	if status != 200 || detail["account_number"] != "123456789012" ||
+		detail["branch_name"] != "Dhaka" {
+		t.Fatalf("detail: %d %v", status, body)
+	}
+
+	// Wrong key: detail is a plain 500 with no detail leak; the list
+	// still works with name fields omitted (masked value remains).
+	goodKey := svc.payoutKey
+	wrongKey := make([]byte, 32)
+	if _, err := rand.Read(wrongKey); err != nil {
+		t.Fatal(err)
+	}
+	svc.payoutKey = wrongKey
+	status, body = userC.do("GET", "/api/v1/me/payout-methods/"+methodID, "")
+	if status != 500 || errCode(body) != "internal_error" {
+		t.Fatalf("wrong-key detail: %d %v", status, body)
+	}
+	status, body = userC.do("GET", "/api/v1/me/payout-methods", "")
+	if status != 200 {
+		t.Fatalf("wrong-key list: %d %v", status, body)
+	}
+	listed = body["payout_methods"].([]any)[0].(map[string]any)
+	if listed["masked_value"] != "••••9012" || listed["account_name"] != "" {
+		t.Fatalf("wrong-key listed method: %v", listed)
+	}
+	if _, leaked := listed["account_number"]; leaked {
+		t.Fatalf("wrong-key list leaked account_number: %v", listed)
+	}
+	svc.payoutKey = goodKey
+	if status, _ := userC.do("GET", "/api/v1/me/payout-methods/"+methodID, ""); status != 200 {
+		t.Fatalf("detail after key restore status=%d want 200", status)
+	}
+}
+
+func insertLegacyMethod(t *testing.T, pool *pgxpool.Pool, userID, number string) string {
+	t.Helper()
+	plain, err := json.Marshal(methodPayload{
+		AccountNumber: number, AccountName: "Legacy User",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := pool.QueryRow(context.Background(), `
+		insert into payout_methods (user_id, method_type, encrypted_payload, masked_value)
+		values ($1::uuid, 'bkash', $2, $3) returning id::text`,
+		userID, plain, maskAccount("bkash", number)).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestIntegrationPayoutMethodLegacyUpgradeAndNoKey(t *testing.T) {
+	pool, app, svc := setup(t)
+	userC, userID := signupVerified(t, pool, app, "pleg")
+	adminC, adminID := signupVerified(t, pool, app, "plad")
+	makeStaff(t, pool, adminC, adminID, "admin")
+
+	// Legacy plaintext row: owner detail reads it and upgrades it.
+	legacyID := insertLegacyMethod(t, pool, userID, fakeMobile("017"))
+	status, body := userC.do("GET", "/api/v1/me/payout-methods/"+legacyID, "")
+	if status != 200 ||
+		body["payout_method"].(map[string]any)["account_number"] != fakeMobile("017") {
+		t.Fatalf("legacy detail: %d %v", status, body)
+	}
+	raw := rawPayload(t, pool, legacyID)
+	if !bytes.Contains(raw, []byte(`"alg":"aes-256-gcm"`)) ||
+		bytes.Contains(raw, []byte(fakeMobile("017"))) {
+		t.Fatalf("legacy row not upgraded: %s", raw)
+	}
+
+	// Legacy row reached through the admin payout detail also upgrades.
+	seedBalance(t, pool, userID, 10000)
+	legacy2ID := insertLegacyMethod(t, pool, userID, fakeMobile("018"))
+	_, body = requestPayout(userC, legacy2ID, 5000)
+	payoutID := payoutOf(t, body)["id"].(string)
+	status, body = adminC.do("GET", "/api/v1/admin/payouts/"+payoutID, "")
+	if status != 200 || payoutOf(t, body)["account_number"] != fakeMobile("018") {
+		t.Fatalf("admin legacy detail: %d %v", status, body)
+	}
+	raw = rawPayload(t, pool, legacy2ID)
+	if !bytes.Contains(raw, []byte(`"alg":"aes-256-gcm"`)) ||
+		bytes.Contains(raw, []byte(fakeMobile("018"))) {
+		t.Fatalf("legacy row not upgraded via admin detail: %s", raw)
+	}
+
+	// No key configured: create/update are 503 payout_not_configured,
+	// legacy rows stay readable, encrypted rows fail closed (500).
+	svc.payoutKey = nil
+	if status, body := addMethod(t, userC, "bkash", fakeMobile("019")); status != 503 ||
+		errCode(body) != "payout_not_configured" {
+		t.Fatalf("create without key: %d %v", status, body)
+	}
+	if status, body := userC.do("PATCH", "/api/v1/me/payout-methods/"+legacyID,
+		fmt.Sprintf(`{"method_type":"bkash","account_number":%q,"account_name":"Test User"}`,
+			fakeMobile("019"))); status != 503 || errCode(body) != "payout_not_configured" {
+		t.Fatalf("update without key: %d %v", status, body)
+	}
+	legacy3ID := insertLegacyMethod(t, pool, userID, fakeMobile("016"))
+	if status, body := userC.do("GET", "/api/v1/me/payout-methods/"+legacy3ID, ""); status != 200 ||
+		body["payout_method"].(map[string]any)["account_number"] != fakeMobile("016") {
+		t.Fatalf("legacy detail without key: %d %v", status, body)
+	}
+	if status, body := userC.do("GET", "/api/v1/me/payout-methods/"+legacyID, ""); status != 500 ||
+		errCode(body) != "internal_error" {
+		t.Fatalf("encrypted detail without key: %d %v", status, body)
+	}
+	// The no-key create stored nothing.
+	var count int64
+	if err := pool.QueryRow(context.Background(), `
+		select count(*) from payout_methods
+		where user_id = $1::uuid and deleted_at is null`, userID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Fatalf("method count=%d want 3 (no-key create stored a row)", count)
+	}
 }

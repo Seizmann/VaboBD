@@ -20,6 +20,14 @@ export interface Tag {
   slug: string;
   post_count: number;
 }
+export interface AuthorRef {
+  username: string;
+  display_name: string;
+  // Not returned by the API yet; read defensively so avatars light up
+  // automatically when the backend adds them.
+  avatar_media_id?: string | null;
+  avatar_url?: string | null;
+}
 export interface Post {
   id: string;
   title: string;
@@ -28,7 +36,7 @@ export interface Post {
   status?: string;
   category: { name: string; slug: string };
   tags: string[];
-  author: { username: string; display_name: string };
+  author: AuthorRef;
   featured_media_id: string | null;
   is_featured: boolean;
   is_ai_generated: boolean;
@@ -54,6 +62,8 @@ export interface Me {
   email_verified: boolean;
   trust_level: string;
   trainer_status: string;
+  avatar_media_id?: string | null;
+  avatar_url?: string | null;
 }
 
 async function getJSON<T>(path: string): Promise<T | null> {
@@ -156,6 +166,15 @@ export async function fetchPost(
     if (!res.ok) return null;
     const data = (await res.json()) as { post: Post };
     const [post] = await withImages([data.post]);
+    // Author avatar: post payload has no avatar fields yet, so resolve via
+    // the public profile (revalidated like the post itself).
+    if (!post.author.avatar_url && !post.author.avatar_media_id) {
+      const profile = await fetchProfile(post.author.username).catch(() => null);
+      if (profile) {
+        post.author.avatar_media_id = profile.avatar_media_id;
+        post.author.avatar_url = profile.avatar_url ?? null;
+      }
+    }
     return { post };
   } catch {
     return null;
@@ -166,9 +185,11 @@ export async function fetchPost(
 
 export class ApiError extends Error {
   code: string;
-  constructor(code: string, message: string) {
+  status?: number;
+  constructor(code: string, message: string, status?: number) {
     super(message);
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -220,7 +241,47 @@ const ERROR_MESSAGES: Record<string, string> = {
   too_many_methods: "অনেকগুলো payout মাধ্যম আছে; আগে একটি মুছুন।",
   reason_required: "কারণ লেখা বাধ্যতামূলক।",
   transaction_id_required: "Transaction ID (TrxID) দেওয়া বাধ্যতামূলক।",
+  trainer_application_pending: "আপনার Trainer আবেদন ইতিমধ্যে review-তে আছে।",
+  application_pending: "আপনার Trainer আবেদন ইতিমধ্যে review-তে আছে।",
+  already_trainer: "আপনি ইতিমধ্যে Trainer।",
+  invalid_message: "আবেদনের বার্তাটি লিখুন।",
 };
+
+
+/** Default browser-request timeout. A hung request must never wedge the
+ *  UI (editor savingRef bug): every browser fetch aborts after this. */
+export const API_TIMEOUT_MS = 15_000;
+
+export interface RequestOptions {
+  timeoutMs?: number;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = API_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new ApiError(
+        "timeout",
+        "Server সাড়া দিচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function networkError(err: unknown): ApiError {
+  if (err instanceof ApiError) return err;
+  return new ApiError("network", "Server-এ পৌঁছানো যাচ্ছে না। Internet connection দেখুন।");
+}
 
 export function errorMessage(code: string, fallback?: string): string {
   return ERROR_MESSAGES[code] ?? fallback ?? "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।";
@@ -229,24 +290,25 @@ export function errorMessage(code: string, fallback?: string): string {
 export async function apiPost<T = { status: string }>(
   path: string,
   body: Record<string, unknown>,
+  options?: RequestOptions,
 ): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetchWithTimeout(`${API_BASE}${path}`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError("network", "Server-এ পৌঁছানো যাচ্ছে না। Internet connection দেখুন।");
+    }, options?.timeoutMs);
+  } catch (err) {
+    throw networkError(err);
   }
   const data = (await res.json().catch(() => ({}))) as {
     error?: { code: string; message: string };
   } & T;
   if (!res.ok) {
     const code = data.error?.code ?? "unknown";
-    throw new ApiError(code, errorMessage(code, data.error?.message));
+    throw new ApiError(code, errorMessage(code, data.error?.message), res.status);
   }
   return data;
 }
@@ -256,24 +318,25 @@ export async function apiRequest<T>(
   method: string,
   path: string,
   body?: Record<string, unknown>,
+  options?: RequestOptions,
 ): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetchWithTimeout(`${API_BASE}${path}`, {
       method,
       credentials: "include",
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new ApiError("network", "Server-এ পৌঁছানো যাচ্ছে না। Internet connection দেখুন।");
+    }, options?.timeoutMs);
+  } catch (err) {
+    throw networkError(err);
   }
   const data = (await res.json().catch(() => ({}))) as {
     error?: { code: string; message: string };
   } & T;
   if (!res.ok) {
     const code = data.error?.code ?? "unknown";
-    throw new ApiError(code, errorMessage(code, data.error?.message));
+    throw new ApiError(code, errorMessage(code, data.error?.message), res.status);
   }
   return data;
 }
@@ -300,13 +363,14 @@ export async function uploadMedia(
   if (altText) form.set("alt_text", altText);
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/api/v1/media`, {
+    // Image uploads (up to 10 MB) get longer than a JSON request.
+    res = await fetchWithTimeout(`${API_BASE}/api/v1/media`, {
       method: "POST",
       credentials: "include",
       body: form,
-    });
-  } catch {
-    throw new ApiError("network", "Server-এ পৌঁছানো যাচ্ছে না। Internet connection দেখুন।");
+    }, 60_000);
+  } catch (err) {
+    throw networkError(err);
   }
   const data = (await res.json().catch(() => ({}))) as {
     error?: { code: string; message: string };
@@ -314,14 +378,14 @@ export async function uploadMedia(
   } & Partial<MediaUpload>;
   if (!res.ok) {
     const code = data.error?.code ?? "unknown";
-    throw new ApiError(code, errorMessage(code, data.error?.message));
+    throw new ApiError(code, errorMessage(code, data.error?.message), res.status);
   }
   return (data.media ?? data) as MediaUpload;
 }
 
 export async function fetchMe(): Promise<Me | null> {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/auth/me`, {
+    const res = await fetchWithTimeout(`${API_BASE}/api/v1/auth/me`, {
       credentials: "include",
     });
     if (!res.ok) return null;
@@ -354,7 +418,7 @@ export interface CommentItem {
   parent_id: string | null;
   body: string;
   status: "visible" | "hidden" | "deleted";
-  author: { username: string; display_name: string };
+  author: AuthorRef;
   edited: boolean;
   created_at: string;
   updated_at: string;
@@ -366,6 +430,7 @@ export interface PublicProfile {
   display_name: string;
   bio: string;
   avatar_media_id: string | null;
+  avatar_url?: string | null;
   trainer_status: string;
   is_founding_trainer: boolean;
   trust_level: string;
@@ -389,12 +454,20 @@ export interface NotificationItem {
   comment_id: string | null;
 }
 
-/** Server-side public profile; null when API down / user missing. */
+/** Server-side public profile; null when API down / user missing.
+ *  Resolves avatar_media_id to avatar_url via {media:{url}} when present. */
 export async function fetchProfile(username: string): Promise<PublicProfile | null> {
   const data = await getJSON<{ profile: PublicProfile }>(
     `/api/v1/users/${encodeURIComponent(username)}`,
   );
-  return data?.profile ?? null;
+  const profile = data?.profile ?? null;
+  if (profile?.avatar_media_id && !profile.avatar_url) {
+    const media = await getJSON<{ media?: { url?: string } }>(
+      `/api/v1/media/${encodeURIComponent(profile.avatar_media_id)}`,
+    );
+    if (media?.media?.url) profile.avatar_url = media.media.url;
+  }
+  return profile;
 }
 
 /** Bangla label for a notification type (pure; unit-tested). */

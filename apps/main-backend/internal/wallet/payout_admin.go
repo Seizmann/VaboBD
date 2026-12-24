@@ -129,17 +129,24 @@ func (s *Service) adminGetPayout(c fiber.Ctx) error {
 		return internalErr(c)
 	}
 	var raw []byte
-	var email string
+	var email, methodID, ownerID string
 	err = s.pool.QueryRow(ctx, `
-		select pm.encrypted_payload, u.email
+		select pm.encrypted_payload, u.email, pm.id::text, pm.user_id::text
 		from payout_requests pr
 		join payout_methods pm on pm.id = pr.payout_method_id
 		join users u on u.id = pr.user_id
-		where pr.id = $1::uuid`, id).Scan(&raw, &email)
+		where pr.id = $1::uuid`, id).Scan(&raw, &email, &methodID, &ownerID)
 	if err != nil {
 		return internalErr(c)
 	}
-	payload := decodePayload(raw)
+	payload, legacy, err := s.decodeMethodPayload(ownerID, raw)
+	if err != nil {
+		// Wrong/missing key or corrupt row: plain 500, no detail leak.
+		return internalErr(c)
+	}
+	if legacy {
+		s.migrateLegacyPayload(ctx, methodID, ownerID, raw, payload)
+	}
 	v.AccountNumber = payload.AccountNumber
 	v.AccountName = payload.AccountName
 	v.BankName = payload.BankName

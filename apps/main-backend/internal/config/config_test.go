@@ -140,3 +140,34 @@ func TestStorageGroups(t *testing.T) {
 		t.Error("partial B2 group accepted")
 	}
 }
+
+func TestLoadPayoutEncryptionKey(t *testing.T) {
+	setValidEnv(t)
+	// Optional: unset loads with a nil key.
+	t.Setenv("PAYOUT_ENCRYPTION_KEY", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unset PAYOUT_ENCRYPTION_KEY should load: %v", err)
+	}
+	if cfg.PayoutEncryptionKey != nil {
+		t.Errorf("PayoutEncryptionKey = %v, want nil when unset", cfg.PayoutEncryptionKey)
+	}
+	// Valid base64 32 bytes loads.
+	t.Setenv("PAYOUT_ENCRYPTION_KEY",
+		base64.StdEncoding.EncodeToString([]byte(strings.Repeat("0123456789abcdef", 2))))
+	cfg, err = Load()
+	if err != nil || len(cfg.PayoutEncryptionKey) != 32 {
+		t.Fatalf("valid PAYOUT_ENCRYPTION_KEY: len=%d err=%v", len(cfg.PayoutEncryptionKey), err)
+	}
+	// Invalid values are config errors naming the variable, never the value.
+	for _, bad := range []string{"not-base64!!", base64.StdEncoding.EncodeToString([]byte("short"))} {
+		t.Setenv("PAYOUT_ENCRYPTION_KEY", bad)
+		_, err := Load()
+		if err == nil || !strings.Contains(err.Error(), "PAYOUT_ENCRYPTION_KEY") {
+			t.Errorf("invalid PAYOUT_ENCRYPTION_KEY %q: err=%v", bad, err)
+		}
+		if err != nil && strings.Contains(err.Error(), bad) {
+			t.Errorf("config error leaks the key value: %v", err)
+		}
+	}
+}

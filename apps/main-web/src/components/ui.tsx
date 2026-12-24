@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 export { SearchBox } from "./search-box";
+export { Avatar } from "./avatar";
 import {
   formatCount,
   formatDate,
@@ -62,6 +63,7 @@ export function Footer() {
           <Link href="/terms">Terms</Link>
           <Link href="/content-policy">Content Policy</Link>
           <Link href="/earning-rules">Earning Rules</Link>
+          <Link href="/trainer/apply">Trainer হোন</Link>
           <Link href="/ai-policy">AI Policy</Link>
           <Link href="/feed.xml">RSS</Link>
         </div>
@@ -74,7 +76,7 @@ export function Footer() {
 
 export function TrainerCta() {
   return (
-    <Link href="/write" className="trainer-cta">
+    <Link href="/trainer/apply" className="trainer-cta">
       <span>Trainer হোন! নিজের জানা জিনিস সবার সঙ্গে ভাগ করুন।</span>
       <span className="arrow" aria-hidden="true">
         →
@@ -96,24 +98,6 @@ export function Section({
       <h2 className="section-header">{title}</h2>
       <div className="section-body">{children}</div>
     </section>
-  );
-}
-
-const AVATAR_COLORS = ["#0a3d2c", "#b08d4c", "#7a4a2b", "#34558b", "#6b3a5b"];
-
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
-  const color =
-    AVATAR_COLORS[
-      [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_COLORS.length
-    ];
-  return (
-    <span
-      className="avatar"
-      style={{ background: color, width: size, height: size, fontSize: size * 0.42 }}
-      aria-hidden="true"
-    >
-      {name.trim().charAt(0).toUpperCase() || "V"}
-    </span>
   );
 }
 

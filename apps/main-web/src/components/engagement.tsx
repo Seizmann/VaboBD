@@ -370,7 +370,7 @@ function CommentView({
 
   return (
     <div className={`comment${isReply ? " comment-reply" : ""}`}>
-      <Avatar name={comment.author.display_name} size={40} />
+      <Avatar name={comment.author.display_name} size={40} src={comment.author.avatar_url} mediaId={comment.author.avatar_media_id} username={comment.author.username} />
       <div className="comment-main">
         <div className="comment-head">
           <Link href={`/@${comment.author.username}`} className="comment-name">
