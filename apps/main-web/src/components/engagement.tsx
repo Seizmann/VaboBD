@@ -21,6 +21,7 @@ import {
   type Post,
 } from "@/lib/api";
 import { Avatar, PostList, PostRow } from "./ui";
+import { VerifiedBadge } from "./verified-badge";
 import { toast } from "@/lib/toast";
 import {
   CommentsSkeleton,
@@ -34,6 +35,7 @@ import {
   mergeById,
   removeComment,
   replaceComment,
+  followButtonLabel,
   toggleCount,
 } from "@/lib/optimistic";
 import {
@@ -323,7 +325,8 @@ export function FollowButton({
     }
     const prevFollowing = following;
     const prevCount = count;
-    // Optimistic: label, button count and profile stats move together.
+    // Optimistic: label and profile stats move together (the count
+    // itself is shown only in the stats row, not on the button).
     const next = toggleCount(prevFollowing, prevCount ?? 0);
     setPending(true);
     setFollowing(next.active);
@@ -365,12 +368,7 @@ export function FollowButton({
         disabled={pending || following === null}
         onClick={() => void toggle()}
       >
-        {following === null
-          ? "অপেক্ষা করুন…"
-          : following
-            ? "Following ✓"
-            : "Follow করুন"}
-        {count !== null ? ` · ${formatCount(count)}` : ""}
+        {followButtonLabel(following)}
       </button>
       {error ? <span className="eng-note" role="alert">{error}</span> : null}
     </span>
@@ -394,6 +392,8 @@ export function ProfileStats({
   followingCount: number;
 }) {
   const [followers, setFollowers] = useState(followerCount);
+  const me = useMe();
+  const isOwn = !!me && me.username.toLowerCase() === username.toLowerCase();
   return (
     <>
       <div className="profile-stats">
@@ -411,11 +411,20 @@ export function ProfileStats({
         </div>
       </div>
       <div className="profile-follow">
-        <FollowButton
-          username={username}
-          initialCount={followerCount}
-          onCountChange={setFollowers}
-        />
+        {/* Own profile gets Edit Profile instead of Follow (owner
+            decision 2026-12-24); wait for the session check so your own
+            profile never flashes Follow. */}
+        {me === undefined ? null : isOwn ? (
+          <Link href="/settings/profile" className="like-btn">
+            Edit Profile
+          </Link>
+        ) : (
+          <FollowButton
+            username={username}
+            initialCount={followerCount}
+            onCountChange={setFollowers}
+          />
+        )}
       </div>
     </>
   );
@@ -555,6 +564,7 @@ function CommentView({
           <Link href={`/@${comment.author.username}`} className="comment-name">
             {comment.author.display_name}
           </Link>
+          <VerifiedBadge verified={comment.author.is_verified} size={15} />
           <span className="comment-time">
             {formatDate(comment.created_at)}
             {comment.edited && !deleted ? " · সম্পাদিত" : ""}

@@ -28,10 +28,10 @@ export interface Tag {
 export interface AuthorRef {
   username: string;
   display_name: string;
-  // Not returned by the API yet; read defensively so avatars light up
-  // automatically when the backend adds them.
   avatar_media_id?: string | null;
   avatar_url?: string | null;
+  // Staff-granted green verified badge (§4.1); not email verification.
+  is_verified?: boolean;
 }
 export interface Post {
   id: string;
@@ -63,10 +63,12 @@ export interface Me {
   email: string;
   username: string;
   display_name: string;
+  bio?: string;
   role: string;
   email_verified: boolean;
   trust_level: string;
   trainer_status: string;
+  is_verified?: boolean;
   avatar_media_id?: string | null;
   avatar_url?: string | null;
 }
@@ -226,6 +228,7 @@ export async function fetchPost(
       if (profile) {
         post.author.avatar_media_id = profile.avatar_media_id;
         post.author.avatar_url = profile.avatar_url ?? null;
+        post.author.is_verified = profile.is_verified;
       }
     }
     return { post };
@@ -298,6 +301,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   application_pending: "আপনার Trainer আবেদন ইতিমধ্যে review-তে আছে।",
   already_trainer: "আপনি ইতিমধ্যে Trainer।",
   invalid_message: "আবেদনের বার্তাটি লিখুন।",
+  invalid_display_name: "নাম ১–৮০ অক্ষরের মধ্যে লিখুন।",
+  invalid_bio: "Bio সর্বোচ্চ ২৮০ অক্ষরের হতে পারবে।",
+  invalid_avatar: "Profile ছবি হিসেবে নিজের আপলোড করা ছবি দিন।",
 };
 
 
@@ -486,6 +492,7 @@ export interface PublicProfile {
   avatar_url?: string | null;
   trainer_status: string;
   is_founding_trainer: boolean;
+  is_verified: boolean;
   trust_level: string;
   joined_at: string;
   post_count: number;
@@ -501,7 +508,7 @@ export interface NotificationItem {
   payload: { title?: string; slug?: string; reason?: string };
   read_at: string | null;
   created_at: string;
-  actor: { username: string; display_name: string } | null;
+  actor: AuthorRef | null;
   post_slug: string | null;
   post_title: string | null;
   comment_id: string | null;
@@ -537,6 +544,10 @@ export function notificationText(n: NotificationItem): string {
       return `${actor} আপনার পোস্ট পছন্দ করেছেন: “${title}”`;
     case "follow":
       return `${actor} আপনাকে follow করছেন।`;
+    case "account_verified":
+      return "অভিনন্দন! আপনার account verified হয়েছে — নামের পাশে এখন সবুজ badge দেখাবে।";
+    case "verification_removed":
+      return "আপনার account-এর verified badge সরিয়ে নেওয়া হয়েছে।";
     case "post_approved":
       return `আপনার পোস্ট প্রকাশ হয়েছে: “${title}”`;
     case "post_rejected":

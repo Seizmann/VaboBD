@@ -16,9 +16,11 @@ import (
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/notify"
 )
 
-// Role, trust level, and Trainer status are three independent axes
-// (REQUIREMENT.md §4.1); each has its own endpoint below. Moderators can
-// read users but every mutation here is admin-only (see Register).
+// Role, trust level, Trainer status, and verified status are four
+// independent axes (REQUIREMENT.md §4.1); each has its own endpoint below.
+// Moderators can read users; every mutation here is admin-only except the
+// verified badge, which admins and moderators both grant/revoke (owner
+// decision 2026-12-24, see Register).
 
 var (
 	userRoles       = map[string]bool{"user": true, "moderator": true, "admin": true}
@@ -44,6 +46,8 @@ type adminUser struct {
 	TrustLevel        string     `json:"trust_level"`
 	TrainerStatus     string     `json:"trainer_status"`
 	IsFoundingTrainer bool       `json:"is_founding_trainer"`
+	IsVerified        bool       `json:"is_verified"`
+	VerifiedAt        *time.Time `json:"verified_at"`
 	IsOfficial        bool       `json:"is_official"`
 	TOTPEnabled       bool       `json:"totp_enabled"`
 	ApprovedPostCount int        `json:"approved_post_count"`
@@ -58,7 +62,7 @@ const adminUserSelect = `
 select u.id::text, u.email, u.email_verified_at, u.role, u.status,
   u.is_official, u.totp_secret_encrypted, u.last_login_at, u.created_at, u.updated_at,
   p.username, p.display_name, p.bio, p.trainer_status, p.is_founding_trainer,
-  p.trust_level, p.approved_post_count
+  p.is_verified, p.verified_at, p.trust_level, p.approved_post_count
 from users u join profiles p on p.user_id = u.id `
 
 func (s *Service) scanAdminUser(row pgx.Row) (*adminUser, error) {
@@ -66,7 +70,7 @@ func (s *Service) scanAdminUser(row pgx.Row) (*adminUser, error) {
 	err := row.Scan(&v.ID, &v.Email, &v.EmailVerifiedAt, &v.Role, &v.Status,
 		&v.IsOfficial, &v.totpEnc, &v.LastLoginAt, &v.CreatedAt, &v.UpdatedAt,
 		&v.Username, &v.DisplayName, &v.Bio, &v.TrainerStatus, &v.IsFoundingTrainer,
-		&v.TrustLevel, &v.ApprovedPostCount)
+		&v.IsVerified, &v.VerifiedAt, &v.TrustLevel, &v.ApprovedPostCount)
 	if err != nil {
 		return nil, err
 	}
@@ -495,6 +499,84 @@ func (s *Service) revokeTrainerBadge(c fiber.Ctx) error {
 		return internalErr(c)
 	}
 	notify.Notify(ctx, s.pool, target.ID, actor.ID, "trainer_revoked", nil, nil, nil)
+	updated, err := s.userByID(ctx, target.ID)
+	if err != nil {
+		return internalErr(c)
+	}
+	return c.JSON(fiber.Map{"user": updated})
+}
+
+// grantVerifiedBadge / revokeVerifiedBadge manage the green verified badge
+// (REQUIREMENT §4.1/§4.4, owner decision 2026-12-24). Unlike every other
+// user mutation here, both admins AND moderators may perform them — the
+// staff gate (role + mandatory TOTP) in Register is the authorization.
+// The badge is recognition only and grants no privilege. Grant/revoke are
+// idempotent: repeating the current state returns the user unchanged with
+// no duplicate audit row or notification, and a repeat grant keeps the
+// original verified_by/verified_at accountability record.
+func (s *Service) grantVerifiedBadge(c fiber.Ctx) error {
+	return s.setVerifiedBadge(c, true)
+}
+
+func (s *Service) revokeVerifiedBadge(c fiber.Ctx) error {
+	return s.setVerifiedBadge(c, false)
+}
+
+func (s *Service) setVerifiedBadge(c fiber.Ctx, grant bool) error {
+	actor := auth.PrincipalFrom(c)
+	target, ok := s.targetUser(c)
+	if !ok {
+		return nil
+	}
+	ctx := c.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return internalErr(c)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var current bool
+	if err := tx.QueryRow(ctx,
+		`select is_verified from profiles where user_id = $1::uuid for update`,
+		target.ID).Scan(&current); err != nil {
+		return internalErr(c)
+	}
+	changed := current != grant
+	if changed {
+		if grant {
+			_, err = tx.Exec(ctx, `
+				update profiles
+				set is_verified = true, verified_at = now(), verified_by = $2::uuid,
+				    updated_at = now()
+				where user_id = $1::uuid`, target.ID, actor.ID)
+		} else {
+			_, err = tx.Exec(ctx, `
+				update profiles
+				set is_verified = false, verified_at = null, verified_by = null,
+				    updated_at = now()
+				where user_id = $1::uuid`, target.ID)
+		}
+		if err != nil {
+			return internalErr(c)
+		}
+		action := "user.verified_badge_revoked"
+		if grant {
+			action = "user.verified_badge_granted"
+		}
+		if err := auditTx(ctx, tx, actor.ID, action, "user", target.ID,
+			map[string]any{"from": current, "to": grant, "username": target.Username}); err != nil {
+			return internalErr(c)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return internalErr(c)
+	}
+	if changed {
+		typ := "verification_removed"
+		if grant {
+			typ = "account_verified"
+		}
+		notify.Notify(ctx, s.pool, target.ID, actor.ID, typ, nil, nil, nil)
+	}
 	updated, err := s.userByID(ctx, target.ID)
 	if err != nil {
 		return internalErr(c)

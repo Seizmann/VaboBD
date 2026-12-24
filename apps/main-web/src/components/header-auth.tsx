@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { apiPost, apiRequest, fetchMe, type Me } from "@/lib/api";
 import { Avatar } from "./avatar";
+import { VerifiedBadge } from "./verified-badge";
 import { UNREAD_EVENT, type UnreadDetail } from "@/lib/sync";
 
 const NAV_LINKS = [
@@ -139,6 +140,7 @@ export function MobileMenu({
                 username={me.username}
               />
               {me.display_name}
+              <VerifiedBadge verified={me.is_verified} size={15} />
             </Link>
             <button
               type="button"
@@ -295,6 +297,7 @@ export function HeaderAuth() {
           <Link href={`/@${me.username}`} className="auth-login auth-profile">
             <Avatar name={me.display_name} size={26} src={me.avatar_url} mediaId={me.avatar_media_id} username={me.username} />
             {me.display_name}
+            <VerifiedBadge verified={me.is_verified} size={14} />
           </Link>
           <button
             type="button"

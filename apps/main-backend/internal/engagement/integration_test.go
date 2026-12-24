@@ -344,3 +344,140 @@ func TestIntegrationEngagementFlow(t *testing.T) {
 	}
 	_ = readerID
 }
+
+// Profile editing (owner decision 2026-12-24): own-only PATCH, avatar
+// ownership + purpose checks, verified-email gate, badge in payloads.
+func TestIntegrationProfileEdit(t *testing.T) {
+	pool, app := setup(t)
+	ctx := context.Background()
+	author, authorID, authorName := signupVerified(t, pool, app, "pauthor")
+	other, otherID, _ := signupVerified(t, pool, app, "pother")
+	guest := &client{t: t, app: app}
+
+	// Unverified account: signup without the email-verified flip.
+	unverified := &client{t: t, app: app}
+	unName := "punver" + runSuffix
+	if status, body := unverified.do("POST", "/api/v1/auth/signup", fmt.Sprintf(
+		`{"email":%q,"username":%q,"display_name":"Punver","password":"password123"}`,
+		unName+"@example.com", unName)); status != 201 {
+		t.Fatalf("unverified signup: %d %v", status, body)
+	}
+
+	insertMedia := func(uploaderID, purpose, key string) string {
+		var id string
+		err := pool.QueryRow(ctx, `
+			insert into media (uploader_id, provider, storage_key, width, height,
+			  byte_size, content_hash, purpose)
+			values ($1::uuid, 'r2', $2, 512, 512, 100, $3, $4) returning id::text`,
+			uploaderID, "media/test/"+key+"-"+runSuffix+".webp",
+			"hash-"+key+"-"+runSuffix, purpose).Scan(&id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	ownAvatar := insertMedia(authorID, "avatar", "own-avatar")
+	ownInline := insertMedia(authorID, "inline", "own-inline")
+	otherAvatar := insertMedia(otherID, "avatar", "other-avatar")
+
+	if status, _ := guest.do("PATCH", "/api/v1/me/profile", `{"bio":"x"}`); status != 401 {
+		t.Errorf("guest patch profile = %d, want 401", status)
+	}
+	if status, body := unverified.do("PATCH", "/api/v1/me/profile", `{"bio":"x"}`); status != 403 ||
+		errCode(body) != "email_not_verified" {
+		t.Errorf("unverified patch profile = %d %v, want 403 email_not_verified", status, body)
+	}
+
+	// Happy path: display name + bio + own avatar picture.
+	status, body := author.do("PATCH", "/api/v1/me/profile", fmt.Sprintf(
+		`{"display_name":"  নতুন নাম ","bio":"আমার bio","avatar_media_id":%q}`, ownAvatar))
+	prof, _ := body["profile"].(map[string]any)
+	if status != 200 || prof["display_name"] != "নতুন নাম" || prof["bio"] != "আমার bio" ||
+		prof["avatar_media_id"] != ownAvatar || prof["is_self"] != true ||
+		prof["is_verified"] != false {
+		t.Fatalf("patch profile = %d %v", status, body)
+	}
+
+	// Avatar must be own media uploaded as an avatar.
+	for name, mediaID := range map[string]string{
+		"other user's avatar": otherAvatar,
+		"own inline image":    ownInline,
+		"missing media":       "11111111-1111-1111-1111-111111111111",
+	} {
+		status, body := author.do("PATCH", "/api/v1/me/profile",
+			fmt.Sprintf(`{"avatar_media_id":%q}`, mediaID))
+		if status != 400 || errCode(body) != "invalid_avatar" {
+			t.Errorf("%s = %d %v, want 400 invalid_avatar", name, status, body)
+		}
+	}
+	// Validation errors carry stable codes.
+	if status, body := author.do("PATCH", "/api/v1/me/profile", `{"display_name":""}`); status != 400 ||
+		errCode(body) != "invalid_display_name" {
+		t.Errorf("empty display name = %d %v", status, body)
+	}
+	if status, body := author.do("PATCH", "/api/v1/me/profile",
+		`{"bio":"`+strings.Repeat("অ", 281)+`"}`); status != 400 || errCode(body) != "invalid_bio" {
+		t.Errorf("long bio = %d %v", status, body)
+	}
+	if status, body := author.do("PATCH", "/api/v1/me/profile", `{}`); status != 400 ||
+		errCode(body) != "invalid_input" {
+		t.Errorf("empty patch = %d %v", status, body)
+	}
+
+	// Own-only by construction: the other user editing their profile does
+	// not touch the author's.
+	if status, _ := other.do("PATCH", "/api/v1/me/profile", `{"bio":"অন্যের bio"}`); status != 200 {
+		t.Fatalf("other patch = %d", status)
+	}
+	status, body = guest.do("GET", "/api/v1/users/"+authorName, "")
+	prof, _ = body["profile"].(map[string]any)
+	if status != 200 || prof["bio"] != "আমার bio" || prof["avatar_media_id"] != ownAvatar {
+		t.Fatalf("public profile after edits = %d %v", status, body)
+	}
+
+	// Verified badge flows into profile + comment author payloads.
+	if _, err := pool.Exec(ctx,
+		`update profiles set is_verified = true, verified_at = now() where user_id = $1::uuid`,
+		authorID); err != nil {
+		t.Fatal(err)
+	}
+	_, slug := publishedPost(t, pool, author, authorID, "Profile Edit Post "+runSuffix)
+	if status, body := author.do("POST", "/api/v1/posts/"+slug+"/comments",
+		`{"body":"নিজের মন্তব্য"}`); status != 201 {
+		t.Fatalf("comment: %d %v", status, body)
+	}
+	status, body = guest.do("GET", "/api/v1/posts/"+slug+"/comments", "")
+	comments, _ := body["comments"].([]any)
+	if status != 200 || len(comments) != 1 {
+		t.Fatalf("list comments = %d %v", status, body)
+	}
+	commentAuthor, _ := comments[0].(map[string]any)["author"].(map[string]any)
+	if commentAuthor["is_verified"] != true || commentAuthor["avatar_media_id"] != ownAvatar {
+		t.Errorf("comment author = %v, want verified + avatar", commentAuthor)
+	}
+	status, body = guest.do("GET", "/api/v1/users/"+authorName, "")
+	if prof, _ = body["profile"].(map[string]any); prof["is_verified"] != true {
+		t.Errorf("public profile is_verified = %v, want true", prof["is_verified"])
+	}
+	// Post list author carries the badge too.
+	status, body = guest.do("GET", "/api/v1/posts?author="+authorName, "")
+	posts, _ := body["posts"].([]any)
+	if status != 200 || len(posts) == 0 ||
+		posts[0].(map[string]any)["author"].(map[string]any)["is_verified"] != true {
+		t.Errorf("post list author badge = %d %v", status, body)
+	}
+
+	// Removing the picture: explicit null, other fields untouched.
+	status, body = author.do("PATCH", "/api/v1/me/profile", `{"avatar_media_id":null}`)
+	prof, _ = body["profile"].(map[string]any)
+	if status != 200 || prof["avatar_media_id"] != nil || prof["bio"] != "আমার bio" {
+		t.Fatalf("remove avatar = %d %v", status, body)
+	}
+
+	// /auth/me prefills the edit form and exposes the badge.
+	status, body = author.do("GET", "/api/v1/auth/me", "")
+	if status != 200 || body["bio"] != "আমার bio" || body["avatar_media_id"] != nil ||
+		body["is_verified"] != true || body["display_name"] != "নতুন নাম" {
+		t.Errorf("auth me = %d %v", status, body)
+	}
+}

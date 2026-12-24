@@ -180,8 +180,10 @@ type catRef struct {
 	Slug string `json:"slug"`
 }
 type authorRef struct {
-	Username    string `json:"username"`
-	DisplayName string `json:"display_name"`
+	Username      string  `json:"username"`
+	DisplayName   string  `json:"display_name"`
+	AvatarMediaID *string `json:"avatar_media_id"`
+	IsVerified    bool    `json:"is_verified"`
 }
 
 type cursor struct {
@@ -267,7 +269,8 @@ func (s *Service) search(c fiber.Ctx) error {
 	args = append(args, limit+1)
 	rows, err := s.pool.Query(ctx, `
 		select p.id::text, p.title, p.slug, p.excerpt, c.name, c.slug,
-		  pr.username, pr.display_name, p.featured_media_id::text,
+		  pr.username, pr.display_name, pr.avatar_media_id::text, pr.is_verified,
+		  p.featured_media_id::text,
 		  p.is_featured, p.is_ai_generated, p.view_count,
 		  (select count(*) from post_likes pl where pl.post_id = p.id),
 		  (select count(*) from comments cm where cm.post_id = p.id and cm.status = 'visible'),
@@ -289,7 +292,8 @@ func (s *Service) search(c fiber.Ctx) error {
 	for rows.Next() {
 		var p postItem
 		if err := rows.Scan(&p.ID, &p.Title, &p.Slug, &p.Excerpt, &p.Category.Name, &p.Category.Slug,
-			&p.Author.Username, &p.Author.DisplayName, &p.FeaturedMediaID,
+			&p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarMediaID,
+			&p.Author.IsVerified, &p.FeaturedMediaID,
 			&p.IsFeatured, &p.IsAIGenerated, &p.ViewCount, &p.LikeCount, &p.CommentCount,
 			&p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.Tags, &p.score); err != nil {
 			return internalErr(c)

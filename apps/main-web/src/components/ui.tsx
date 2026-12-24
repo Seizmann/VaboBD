@@ -2,6 +2,8 @@ import Link from "next/link";
 
 export { SearchBox } from "./search-box";
 export { Avatar } from "./avatar";
+export { VerifiedBadge } from "./verified-badge";
+import { VerifiedBadge } from "./verified-badge";
 import {
   formatCount,
   formatDate,
@@ -135,6 +137,7 @@ export function PostMeta({ post }: { post: Post }) {
   return (
     <p className="post-row-meta">
       <Link href={`/@${post.author.username}`}>{post.author.display_name}</Link>
+      <VerifiedBadge verified={post.author.is_verified} size={14} />
       {" • "}
       {formatDate(post.published_at)}
       {" • "}

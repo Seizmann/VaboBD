@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { avatarSourceFromProfile, mediaUrlFrom, resolveAvatarUrl } from "./avatar";
+import { avatarSourceFromProfile, mediaUrlFrom, resolveAvatarUrl, safeImageUrl } from "./avatar";
 
 describe("avatar response parsing", () => {
   it("reads the {media:{url}} wrapper and bare shapes", () => {
@@ -43,5 +43,29 @@ describe("resolveAvatarUrl", () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("down")));
     await expect(resolveAvatarUrl({ avatar_media_id: "missing-media" })).resolves.toBeNull();
     await expect(resolveAvatarUrl({})).resolves.toBeNull();
+  });
+});
+
+describe("safeImageUrl", () => {
+  it("allows http(s), blob previews, data images, and relative paths", () => {
+    expect(safeImageUrl("https://media.vabobd.top/a.webp")).toBe(
+      "https://media.vabobd.top/a.webp",
+    );
+    expect(safeImageUrl("blob:http://localhost:3000/abc")).toBe(
+      "blob:http://localhost:3000/abc",
+    );
+    expect(safeImageUrl("data:image/png;base64,AAAA")).toBe(
+      "data:image/png;base64,AAAA",
+    );
+    expect(safeImageUrl("/avatars/a.png")).toBe("/avatars/a.png");
+  });
+
+  it("rejects scriptable and malformed URLs", () => {
+    expect(safeImageUrl("javascript:alert(1)")).toBeNull();
+    expect(safeImageUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(safeImageUrl("//evil.example/a.png")).toBeNull();
+    expect(safeImageUrl("not a url")).toBeNull();
+    expect(safeImageUrl(null)).toBeNull();
+    expect(safeImageUrl(undefined)).toBeNull();
   });
 });

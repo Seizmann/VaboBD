@@ -130,6 +130,7 @@ type Medium struct {
 	AltText      string
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
+	Purpose      string
 }
 
 type ModerationAction struct {
@@ -155,6 +156,17 @@ type Notification struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type OauthAccessToken struct {
+	TokenHash string
+	ClientID  string
+	UserID    pgtype.UUID
+	FamilyID  pgtype.UUID
+	Scopes    string
+	ExpiresAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+}
+
 type OauthAccount struct {
 	ID                pgtype.UUID
 	UserID            pgtype.UUID
@@ -162,6 +174,53 @@ type OauthAccount struct {
 	ProviderAccountID string
 	ProviderEmail     pgtype.Text
 	CreatedAt         pgtype.Timestamptz
+}
+
+type OauthAuthorizationCode struct {
+	CodeHash      string
+	ClientID      string
+	UserID        pgtype.UUID
+	RedirectUri   string
+	Scopes        string
+	CodeChallenge string
+	ExpiresAt     pgtype.Timestamptz
+	UsedAt        pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+}
+
+type OauthAuthorizationRequest struct {
+	ID            pgtype.UUID
+	ClientID      string
+	UserID        pgtype.UUID
+	RedirectUri   string
+	Scopes        string
+	CodeChallenge string
+	State         string
+	Status        string
+	ExpiresAt     pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+}
+
+type OauthClient struct {
+	ClientID                string
+	SecretHash              pgtype.Text
+	Name                    string
+	RedirectUris            []string
+	GrantTypes              []string
+	TokenEndpointAuthMethod string
+	CreatedBy               pgtype.UUID
+	CreatedAt               pgtype.Timestamptz
+}
+
+type OauthRefreshToken struct {
+	TokenHash string
+	ClientID  string
+	UserID    pgtype.UUID
+	FamilyID  pgtype.UUID
+	Scopes    string
+	ExpiresAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
 }
 
 type PayoutMethod struct {
@@ -192,6 +251,7 @@ type PayoutRequest struct {
 	TransactionID               pgtype.Text
 	CreatedAt                   pgtype.Timestamptz
 	UpdatedAt                   pgtype.Timestamptz
+	CancelledAt                 pgtype.Timestamptz
 }
 
 type Post struct {
@@ -281,6 +341,9 @@ type Profile struct {
 	UsernameChangedAt pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
+	IsVerified        bool
+	VerifiedAt        pgtype.Timestamptz
+	VerifiedBy        pgtype.UUID
 }
 
 type Report struct {
@@ -352,6 +415,7 @@ type TrainerApplication struct {
 	ReviewedAt   pgtype.Timestamptz
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
+	SamplePostID pgtype.UUID
 }
 
 type User struct {
@@ -367,6 +431,7 @@ type User struct {
 	DeletedAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	TotpLastUsedStep    pgtype.Int8
 }
 
 type Wallet struct {

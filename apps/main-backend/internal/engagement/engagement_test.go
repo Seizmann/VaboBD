@@ -69,3 +69,61 @@ func TestCursorRoundTrip(t *testing.T) {
 		t.Error("garbage cursor accepted")
 	}
 }
+
+func TestParseProfilePatch(t *testing.T) {
+	avatarID := "123e4567-e89b-12d3-a456-426614174000"
+
+	// Full patch: values trimmed, avatar id kept.
+	patch, code := parseProfilePatch([]byte(
+		`{"display_name":"  সিজান  ","bio":"  লিখতে ভালোবাসি। ","avatar_media_id":"` + avatarID + `"}`))
+	if code != "" || patch.displayName == nil || *patch.displayName != "সিজান" ||
+		patch.bio == nil || *patch.bio != "লিখতে ভালোবাসি।" ||
+		!patch.avatarSet || patch.avatarMediaID == nil || *patch.avatarMediaID != avatarID {
+		t.Errorf("full patch = %+v, code %q", patch, code)
+	}
+
+	// Absent avatar leaves the picture alone; explicit null removes it.
+	patch, code = parseProfilePatch([]byte(`{"bio":""}`))
+	if code != "" || patch.avatarSet || patch.bio == nil || *patch.bio != "" {
+		t.Errorf("bio-only patch = %+v, code %q", patch, code)
+	}
+	patch, code = parseProfilePatch([]byte(`{"avatar_media_id":null}`))
+	if code != "" || !patch.avatarSet || patch.avatarMediaID != nil {
+		t.Errorf("remove-avatar patch = %+v, code %q", patch, code)
+	}
+
+	// Bio newlines survive; CRLF normalises.
+	patch, code = parseProfilePatch([]byte(`{"bio":"এক\r\nদুই"}`))
+	if code != "" || patch.bio == nil || *patch.bio != "এক\nদুই" {
+		t.Errorf("bio newline = %+v, code %q", patch, code)
+	}
+
+	bad := map[string]string{
+		`{}`:                               "invalid_input",
+		`not json`:                         "invalid_input",
+		`{"unknown":1}`:                    "invalid_input",
+		`{"display_name":""}`:              "invalid_display_name",
+		`{"display_name":"   "}`:           "invalid_display_name",
+		`{"display_name":null}`:            "invalid_display_name",
+		`{"display_name":42}`:              "invalid_display_name",
+		`{"display_name":"a\u0007b"}`:      "invalid_display_name",
+		`{"bio":null}`:                     "invalid_bio",
+		`{"bio":"a\u0000b"}`:               "invalid_bio",
+		`{"avatar_media_id":"not-a-uuid"}`: "invalid_avatar",
+		`{"avatar_media_id":42}`:           "invalid_avatar",
+		`{"display_name":"` + strings.Repeat("অ", maxDisplayNameChars+1) + `"}`: "invalid_display_name",
+		`{"bio":"` + strings.Repeat("অ", maxBioChars+1) + `"}`:                  "invalid_bio",
+	}
+	for body, want := range bad {
+		if _, code := parseProfilePatch([]byte(body)); code != want {
+			t.Errorf("parseProfilePatch(%s) code = %q, want %q", body, code, want)
+		}
+	}
+
+	// Boundary lengths pass (rune-counted, so Bangla is not penalised).
+	if _, code := parseProfilePatch([]byte(
+		`{"display_name":"` + strings.Repeat("অ", maxDisplayNameChars) +
+			`","bio":"` + strings.Repeat("অ", maxBioChars) + `"}`)); code != "" {
+		t.Errorf("boundary lengths code = %q, want ok", code)
+	}
+}

@@ -21,6 +21,8 @@ interface AdminUser {
   trust_level?: string;
   trainer_status?: string;
   is_founding_trainer?: boolean;
+  is_verified?: boolean;
+  verified_at?: string | null;
   is_official?: boolean;
   email_verified?: boolean;
   totp_enabled?: boolean;
@@ -85,7 +87,10 @@ export default function Users({ me }: { me: Me }) {
       {actionError && <Alert kind="error">{actionError}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
       {!isAdmin && (
-        <Alert kind="info">Moderator হিসেবে আপনি শুধু দেখতে পারবেন; বদলাতে admin লাগবে।</Alert>
+        <Alert kind="info">
+          Moderator হিসেবে আপনি verified badge দিতে ও সরাতে পারবেন; বাকি
+          সব বদলাতে admin লাগবে।
+        </Alert>
       )}
       <form
         className="action-row"
@@ -134,6 +139,7 @@ export default function Users({ me }: { me: Me }) {
                 </Badge>
                 <Badge tone={statusTone(u.status)}>{label(STATUS_LABELS, u.status)}</Badge>
                 {u.is_founding_trainer && <Badge tone="gold">Founding Trainer</Badge>}
+                {u.is_verified && <Badge tone="green">✓ Verified</Badge>}
                 {u.is_official && <Badge tone="green">Official</Badge>}
               </div>
               <p className="muted">
@@ -260,6 +266,43 @@ export default function Users({ me }: { me: Me }) {
                       </button>
                     </>
                   )}
+                </div>
+                <div className="field">
+                  <span>Verified badge</span>
+                  {u.is_verified ? (
+                    <button
+                      className="btn btn-danger"
+                      onClick={() =>
+                        mutate(
+                          () =>
+                            apiRequest("DELETE", `/api/v1/admin/users/${u.id}/verified-badge`),
+                          `${name}-এর verified badge সরিয়ে নেবেন?`,
+                          "Verified badge সরিয়ে নেওয়া হয়েছে।",
+                        )
+                      }
+                    >
+                      Badge সরান
+                    </button>
+                  ) : (
+                    <button
+                      className="btn btn-primary"
+                      onClick={() =>
+                        mutate(
+                          () =>
+                            apiRequest("POST", `/api/v1/admin/users/${u.id}/verified-badge`),
+                          `${name}-কে verified badge দেবেন? নামের পাশে সবুজ badge দেখাবে।`,
+                          "Verified badge দেওয়া হয়েছে।",
+                        )
+                      }
+                    >
+                      Verified করুন
+                    </button>
+                  )}
+                  {u.is_verified && u.verified_at ? (
+                    <span className="muted">
+                      {formatDateTime(u.verified_at)} থেকে verified
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </article>

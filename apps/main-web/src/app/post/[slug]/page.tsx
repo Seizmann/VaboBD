@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { SITE_URL, fetchPost, fetchPosts, formatCount, formatDate } from "@/lib/api";
-import { Avatar, PostList, Section } from "@/components/ui";
+import { Avatar, PostList, Section, VerifiedBadge } from "@/components/ui";
 import { Blocks } from "@/components/blocks";
 import { Comments, FollowButton, PostEngagement } from "@/components/engagement";
 import { ViewTracker } from "@/components/view-tracker";
@@ -135,6 +135,7 @@ export default async function PostPage({ params }: Props) {
               <Link href={`/@${post.author.username}`} style={{ fontWeight: 700 }}>
                 {post.author.display_name}
               </Link>
+              <VerifiedBadge verified={post.author.is_verified} size={15} />
             </div>
             <div className="meta-sub">
               {post.published_at ? (
@@ -199,6 +200,7 @@ export default async function PostPage({ params }: Props) {
           <Avatar name={post.author.display_name} size={56} src={post.author.avatar_url} mediaId={post.author.avatar_media_id} username={post.author.username} />
           <div>
             <Link href={`/@${post.author.username}`}>{post.author.display_name}</Link>
+            <VerifiedBadge verified={post.author.is_verified} size={17} />
             <p>
               @{post.author.username} — VaboBD-তে লিখছেন। তাঁর আরও পোস্ট পড়তে
               profile-এ যান।

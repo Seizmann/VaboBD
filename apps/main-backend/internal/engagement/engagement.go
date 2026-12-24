@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v3"
@@ -53,6 +54,7 @@ func (s *Service) Register(app *fiber.App) {
 	g.Delete("/posts/:slug/bookmark", s.auth.RequireAuth, s.unbookmarkPost)
 	g.Get("/me/bookmarks", s.auth.RequireAuth, s.myBookmarks)
 
+	g.Patch("/me/profile", s.auth.RequireAuth, s.updateMyProfile)
 	g.Get("/users/:username", s.auth.OptionalAuth, s.publicProfile)
 	g.Post("/users/:username/follow", s.auth.RequireAuth, s.followUser)
 	g.Delete("/users/:username/follow", s.auth.RequireAuth, s.unfollowUser)
@@ -223,8 +225,12 @@ func (l *commentLimiter) allow(userID string, now time.Time) bool {
 }
 
 type authorRef struct {
-	Username    string `json:"username"`
-	DisplayName string `json:"display_name"`
+	Username      string  `json:"username"`
+	DisplayName   string  `json:"display_name"`
+	AvatarMediaID *string `json:"avatar_media_id"`
+	// IsVerified is the staff-granted green badge (REQUIREMENT §4.1),
+	// not email verification.
+	IsVerified bool `json:"is_verified"`
 }
 
 type commentItem struct {
@@ -244,13 +250,15 @@ type commentItem struct {
 
 const commentSelect = `
 select cm.id::text, cm.post_id::text, cm.parent_id::text, cm.body, cm.status,
-  cm.author_id::text, pr.username, pr.display_name, cm.created_at, cm.updated_at
+  cm.author_id::text, pr.username, pr.display_name, pr.avatar_media_id::text,
+  pr.is_verified, cm.created_at, cm.updated_at
 from comments cm join profiles pr on pr.user_id = cm.author_id `
 
 func scanComment(row pgx.Row) (*commentItem, error) {
 	var cm commentItem
 	err := row.Scan(&cm.ID, &cm.PostID, &cm.ParentID, &cm.Body, &cm.Status,
 		&cm.authorID, &cm.Author.Username, &cm.Author.DisplayName,
+		&cm.Author.AvatarMediaID, &cm.Author.IsVerified,
 		&cm.CreatedAt, &cm.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -648,7 +656,8 @@ func (s *Service) myBookmarks(c fiber.Ctx) error {
 	limit := clampLimit(c.Query("limit"), 20)
 	rows, err := s.pool.Query(c.Context(), `
 		select p.id::text, p.title, p.slug, p.excerpt, cat.name, cat.slug,
-		  pr.username, pr.display_name, p.featured_media_id::text,
+		  pr.username, pr.display_name, pr.avatar_media_id::text, pr.is_verified,
+		  p.featured_media_id::text,
 		  p.is_ai_generated, p.view_count, p.published_at, b.created_at,
 		  (select count(*) from post_likes pl where pl.post_id = p.id),
 		  (select count(*) from comments cm where cm.post_id = p.id and cm.status='visible')
@@ -682,7 +691,8 @@ func (s *Service) myBookmarks(c fiber.Ctx) error {
 		var v item
 		var catName, catSlug string
 		if err := rows.Scan(&v.ID, &v.Title, &v.Slug, &v.Excerpt, &catName, &catSlug,
-			&v.Author.Username, &v.Author.DisplayName, &v.FeaturedMediaID,
+			&v.Author.Username, &v.Author.DisplayName, &v.Author.AvatarMediaID,
+			&v.Author.IsVerified, &v.FeaturedMediaID,
 			&v.IsAIGenerated, &v.ViewCount, &v.PublishedAt, &v.BookmarkedAt,
 			&v.LikeCount, &v.CommentCount); err != nil {
 			return internalErr(c)
@@ -705,6 +715,7 @@ type profileItem struct {
 	AvatarMediaID     *string   `json:"avatar_media_id"`
 	TrainerStatus     string    `json:"trainer_status"`
 	IsFoundingTrainer bool      `json:"is_founding_trainer"`
+	IsVerified        bool      `json:"is_verified"`
 	TrustLevel        string    `json:"trust_level"`
 	JoinedAt          time.Time `json:"joined_at"`
 	PostCount         int64     `json:"post_count"`
@@ -721,7 +732,7 @@ func (s *Service) profileByUsername(ctx context.Context, username string) (*prof
 	err := s.pool.QueryRow(ctx, `
 		select u.id::text, pr.username, pr.display_name, pr.bio,
 		  pr.avatar_media_id::text, pr.trainer_status, pr.is_founding_trainer,
-		  pr.trust_level, u.created_at,
+		  pr.is_verified, pr.trust_level, u.created_at,
 		  (select count(*) from posts p where p.author_id=u.id and p.status='published' and p.deleted_at is null),
 		  (select count(*) from follows f where f.followee_id=u.id),
 		  (select count(*) from follows f where f.follower_id=u.id)
@@ -729,7 +740,7 @@ func (s *Service) profileByUsername(ctx context.Context, username string) (*prof
 		where lower(pr.username) = $1 and u.status = 'active'`,
 		strings.ToLower(username)).Scan(
 		&v.userID, &v.Username, &v.DisplayName, &v.Bio, &v.AvatarMediaID,
-		&v.TrainerStatus, &v.IsFoundingTrainer, &v.TrustLevel, &v.JoinedAt,
+		&v.TrainerStatus, &v.IsFoundingTrainer, &v.IsVerified, &v.TrustLevel, &v.JoinedAt,
 		&v.PostCount, &v.FollowerCount, &v.FollowingCount)
 	if err != nil {
 		return nil, err
@@ -753,6 +764,182 @@ func (s *Service) publicProfile(c fiber.Ctx) error {
 				p.ID, prof.userID).Scan(&prof.IsFollowing)
 		}
 	}
+	return c.JSON(fiber.Map{"profile": prof})
+}
+
+// --- own profile editing (owner decision 2026-12-24, REQUIREMENT §4.4) ---
+
+const (
+	maxDisplayNameChars = 80
+	maxBioChars         = 280
+)
+
+// profilePatch is a parsed PATCH /me/profile body. Pointer fields are nil
+// when absent; avatarSet distinguishes "avatar_media_id absent" (leave the
+// picture alone) from "avatar_media_id": null (remove the picture).
+type profilePatch struct {
+	displayName   *string
+	bio           *string
+	avatarSet     bool
+	avatarMediaID *string
+}
+
+func (patch profilePatch) empty() bool {
+	return patch.displayName == nil && patch.bio == nil && !patch.avatarSet
+}
+
+// hasControlChars reports whether s carries control characters other than
+// the whitespace a bio may legitimately contain (newline, tab).
+func hasControlChars(s string, allowNewlines bool) bool {
+	for _, r := range s {
+		if allowNewlines && (r == '\n' || r == '\t') {
+			continue
+		}
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseProfilePatch parses and validates the request body. It returns the
+// patch plus an error code ("" when valid): invalid_input for malformed
+// JSON / wrong types / empty patch, invalid_display_name, invalid_bio, or
+// invalid_avatar. Values are trimmed; bio line endings are normalised.
+func parseProfilePatch(body []byte) (profilePatch, string) {
+	var patch profilePatch
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil || fields == nil {
+		return patch, "invalid_input"
+	}
+	if raw, ok := fields["display_name"]; ok {
+		var v *string
+		if err := json.Unmarshal(raw, &v); err != nil || v == nil {
+			return patch, "invalid_display_name"
+		}
+		name := strings.TrimSpace(*v)
+		if name == "" || utf8.RuneCountInString(name) > maxDisplayNameChars ||
+			hasControlChars(name, false) {
+			return patch, "invalid_display_name"
+		}
+		patch.displayName = &name
+	}
+	if raw, ok := fields["bio"]; ok {
+		var v *string
+		if err := json.Unmarshal(raw, &v); err != nil || v == nil {
+			return patch, "invalid_bio"
+		}
+		bio := strings.TrimSpace(strings.ReplaceAll(*v, "\r\n", "\n"))
+		bio = strings.ReplaceAll(bio, "\r", "\n")
+		if utf8.RuneCountInString(bio) > maxBioChars || hasControlChars(bio, true) {
+			return patch, "invalid_bio"
+		}
+		patch.bio = &bio
+	}
+	if raw, ok := fields["avatar_media_id"]; ok {
+		patch.avatarSet = true
+		var v *string
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return patch, "invalid_avatar"
+		}
+		if v != nil {
+			id := strings.TrimSpace(*v)
+			if !validUUID(id) {
+				return patch, "invalid_avatar"
+			}
+			patch.avatarMediaID = &id
+		}
+	}
+	if patch.empty() {
+		return patch, "invalid_input"
+	}
+	return patch, ""
+}
+
+// updateMyProfile handles PATCH /api/v1/me/profile: the signed-in user
+// edits only their own display name, bio, and profile picture. There is no
+// user-id parameter to tamper with — the row is always the session user's.
+// Like comments, posts, and media uploads, the write requires a verified
+// email (§4.1). A new avatar must be media the same user uploaded with
+// purpose=avatar through the backend pipeline (§8); the replaced picture is
+// left for orphan cleanup, never hard-deleted inline.
+func (s *Service) updateMyProfile(c fiber.Ctx) error {
+	p := requireVerified(c)
+	if p == nil {
+		return nil
+	}
+	patch, code := parseProfilePatch(c.Body())
+	if code != "" {
+		messages := map[string]string{
+			"invalid_input":        "Provide display_name, bio, and/or avatar_media_id",
+			"invalid_display_name": "Display name must be 1-80 characters",
+			"invalid_bio":          "Bio must be at most 280 characters",
+			"invalid_avatar":       "Avatar must be an image you uploaded as a profile picture",
+		}
+		return writeErr(c, fiber.StatusBadRequest, code, messages[code])
+	}
+	ctx := c.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return internalErr(c)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if patch.avatarSet && patch.avatarMediaID != nil {
+		// FOR SHARE keeps the media row alive until the profile update
+		// commits, so a concurrent delete cannot break the FK mid-flight.
+		var mediaID string
+		err := tx.QueryRow(ctx, `
+			select id::text from media
+			where id = $1::uuid and uploader_id = $2::uuid and purpose = 'avatar'
+			for share`, *patch.avatarMediaID, p.ID).Scan(&mediaID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
+			mediaID = ""
+		}
+		if err != nil {
+			return internalErr(c)
+		}
+		if mediaID == "" {
+			return writeErr(c, fiber.StatusBadRequest, "invalid_avatar",
+				"Avatar must be an image you uploaded as a profile picture")
+		}
+	}
+
+	sets := []string{"updated_at = now()"}
+	args := []any{p.ID}
+	add := func(expr string, value any) {
+		args = append(args, value)
+		sets = append(sets, expr+" = $"+strconv.Itoa(len(args)))
+	}
+	if patch.displayName != nil {
+		add("display_name", *patch.displayName)
+	}
+	if patch.bio != nil {
+		add("bio", *patch.bio)
+	}
+	if patch.avatarSet {
+		if patch.avatarMediaID == nil {
+			sets = append(sets, "avatar_media_id = null")
+		} else {
+			add("avatar_media_id", *patch.avatarMediaID)
+			// Cast the placeholder: pgx sends the id as text.
+			sets[len(sets)-1] += "::uuid"
+		}
+	}
+	if _, err := tx.Exec(ctx,
+		`update profiles set `+strings.Join(sets, ", ")+` where user_id = $1::uuid`,
+		args...); err != nil {
+		return internalErr(c)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return internalErr(c)
+	}
+	prof, err := s.profileByUsername(ctx, p.Username)
+	if err != nil {
+		return internalErr(c)
+	}
+	prof.IsSelf = true
 	return c.JSON(fiber.Map{"profile": prof})
 }
 
@@ -830,7 +1017,8 @@ func (s *Service) myNotifications(c fiber.Ctx) error {
 	args = append(args, limit+1)
 	rows, err := s.pool.Query(ctx, `
 		select n.id::text, n.type, n.payload, n.read_at, n.created_at,
-		  apr.username, apr.display_name, p.slug, p.title, n.comment_id::text
+		  apr.username, apr.display_name, apr.avatar_media_id::text, apr.is_verified,
+		  p.slug, p.title, n.comment_id::text
 		from notifications n
 		left join profiles apr on apr.user_id = n.actor_id
 		left join posts p on p.id = n.post_id
@@ -854,13 +1042,16 @@ func (s *Service) myNotifications(c fiber.Ctx) error {
 	out := []item{}
 	for rows.Next() {
 		var v item
-		var actorUser, actorName *string
+		var actorUser, actorName, actorAvatar *string
+		var actorVerified *bool
 		if err := rows.Scan(&v.ID, &v.Type, &v.Payload, &v.ReadAt, &v.CreatedAt,
-			&actorUser, &actorName, &v.PostSlug, &v.PostTitle, &v.CommentID); err != nil {
+			&actorUser, &actorName, &actorAvatar, &actorVerified,
+			&v.PostSlug, &v.PostTitle, &v.CommentID); err != nil {
 			return internalErr(c)
 		}
 		if actorUser != nil {
-			v.Actor = &authorRef{Username: *actorUser, DisplayName: *actorName}
+			v.Actor = &authorRef{Username: *actorUser, DisplayName: *actorName,
+				AvatarMediaID: actorAvatar, IsVerified: actorVerified != nil && *actorVerified}
 		}
 		out = append(out, v)
 	}

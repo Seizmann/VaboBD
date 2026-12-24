@@ -5,6 +5,15 @@
 
 import type { CommentItem } from "./api";
 
+/**
+ * Follow button label. The follower count deliberately does not appear
+ * here — it lives in the profile stats row (owner feedback 2026-12-24).
+ */
+export function followButtonLabel(following: boolean | null): string {
+  if (following === null) return "অপেক্ষা করুন…";
+  return following ? "Following ✓" : "Follow করুন";
+}
+
 /** Toggle an active flag and its count together, never below zero. */
 export function toggleCount(
   active: boolean,
