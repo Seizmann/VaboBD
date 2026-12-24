@@ -69,6 +69,11 @@ func (s *Service) Register(app *fiber.App) {
 	g.Get("/settings", s.listSettings)
 	g.Patch("/settings/:key", s.requireAdmin, s.patchSetting)
 
+	g.Get("/search/zero-results", s.listZeroResults)
+	g.Get("/search/synonyms", s.listSynonyms)
+	g.Post("/search/synonyms", s.requireAdmin, s.createSynonym)
+	g.Delete("/search/synonyms/:id", s.requireAdmin, s.deleteSynonym)
+
 	g.Get("/audit-log", s.requireAdmin, s.listAuditLog)
 	g.Get("/email-outbox", s.requireAdmin, s.listEmailOutbox)
 }

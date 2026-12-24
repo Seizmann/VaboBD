@@ -6,6 +6,7 @@ import { Alert, Loading } from "./components/ui";
 import AuditLog from "./pages/AuditLog";
 import Dashboard from "./pages/Dashboard";
 import EmailOutbox from "./pages/EmailOutbox";
+import SearchInsight from "./pages/SearchInsight";
 import Moderation from "./pages/Moderation";
 import Settings from "./pages/Settings";
 import TrainerApplications from "./pages/TrainerApplications";
@@ -18,7 +19,8 @@ type Route =
   | "trainer"
   | "settings"
   | "audit"
-  | "email";
+  | "email"
+  | "search";
 
 const NAV: { route: Route; label: string; adminOnly: boolean }[] = [
   { route: "dashboard", label: "ড্যাশবোর্ড", adminOnly: false },
@@ -28,6 +30,7 @@ const NAV: { route: Route; label: string; adminOnly: boolean }[] = [
   { route: "settings", label: "সেটিংস", adminOnly: false },
   { route: "audit", label: "Audit log", adminOnly: true },
   { route: "email", label: "Email outbox", adminOnly: true },
+  { route: "search", label: "Search insight", adminOnly: false },
 ];
 
 function routeFromHash(): Route {
@@ -153,6 +156,7 @@ export default function App() {
         {activeRoute === "settings" && <Settings me={me} />}
         {activeRoute === "audit" && <AuditLog />}
         {activeRoute === "email" && <EmailOutbox />}
+        {activeRoute === "search" && <SearchInsight isAdmin={isAdmin} />}
       </main>
       <footer className="footer muted">
         VaboBD admin — সব কাজ audit log-এ recorded হয়।

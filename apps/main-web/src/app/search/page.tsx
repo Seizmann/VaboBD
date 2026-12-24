@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { fetchCategories, fetchTags } from "@/lib/api";
-import { CategoryList, SearchBox, Section } from "@/components/ui";
+import { fetchCategories, fetchSearch, fetchTags, formatCount } from "@/lib/api";
+import { CategoryList, PostRow, SearchBox, Section } from "@/components/ui";
+import { LoadMore } from "@/components/load-more";
 
 export const metadata: Metadata = {
   title: "খুঁজুন",
@@ -10,19 +11,47 @@ export const metadata: Metadata = {
 
 type Props = { searchParams: Promise<{ q?: string }> };
 
-// Full Bangla+Banglish search is roadmap step 11; no fake results until then.
+// Bangla + Banglish search (roadmap step 11): FTS + trigram + synonyms.
 export default async function SearchPage({ searchParams }: Props) {
   const { q } = await searchParams;
-  const [categories, tags] = await Promise.all([fetchCategories(), fetchTags(20)]);
+  const query = (q ?? "").trim();
+  const [result, categories, tags] = await Promise.all([
+    query ? fetchSearch(query) : Promise.resolve(null),
+    fetchCategories(),
+    fetchTags(20),
+  ]);
   return (
     <main className="column">
       <h1 className="page-title">খুঁজুন</h1>
-      <SearchBox defaultValue={q ?? ""} />
-      <p className="search-hint">
-        {q
-          ? `“${q}” — পূর্ণাঙ্গ search (বাংলা + Banglish) শীঘ্রই আসছে। ততদিন category/tag ধরে ঘুরে দেখুন।`
-          : "পূর্ণাঙ্গ search (বাংলা + Banglish) শীঘ্রই আসছে। ততদিন category/tag ধরে ঘুরে দেখুন।"}
-      </p>
+      <SearchBox defaultValue={query} />
+      {result ? (
+        result.total > 0 ? (
+          <>
+            <p className="search-hint">
+              “{query}” — {formatCount(result.total)}টি পোস্ট পাওয়া গেছে
+            </p>
+            <div className="post-list" style={{ marginTop: 14 }}>
+              {result.posts.map((p) => (
+                <PostRow key={p.id} post={p} />
+              ))}
+            </div>
+            <LoadMore
+              initialCursor={result.next_cursor}
+              query={{ q: query }}
+              endpoint="/api/v1/search"
+            />
+          </>
+        ) : (
+          <p className="search-hint">
+            “{query}” দিয়ে কোনো পোস্ট পাওয়া যায়নি। বানান বদলে বা বাংলা/Banglish
+            দুইভাবেই চেষ্টা করে দেখুন — যেমন “বিকাশ” অথবা “bkash”।
+          </p>
+        )
+      ) : (
+        <p className="search-hint">
+          বাংলা বা Banglish — যেভাবেই লিখুন, খুঁজে পাবেন। যেমন “বিকাশ” অথবা “bkash”।
+        </p>
+      )}
       {tags.length > 0 ? (
         <Section title="জনপ্রিয় Tag">
           <div className="tag-row" style={{ marginTop: 0 }}>
