@@ -79,15 +79,16 @@ function blockStyle(block: Block): { className: string; style: CSSProperties } {
   };
 }
 
-function BlockView({ block }: { block: Block }) {
+function BlockView({ block, index }: { block: Block; index: number }) {
   switch (block.type) {
     case "paragraph":
       return <p><Rich block={block} /></p>;
     case "heading": {
       const level = typeof block.level === "number" ? block.level : 2;
-      if (level <= 2) return <h2><Rich block={block} /></h2>;
-      if (level === 3) return <h3><Rich block={block} /></h3>;
-      return <h4><Rich block={block} /></h4>;
+      const id = `section-${index + 1}`;
+      if (level <= 2) return <h2 id={id}><Rich block={block} /></h2>;
+      if (level === 3) return <h3 id={id}><Rich block={block} /></h3>;
+      return <h4 id={id}><Rich block={block} /></h4>;
     }
     case "image": {
       const src = str(block.url) || str(block.src);
@@ -250,7 +251,7 @@ export function Blocks({ blocks }: { blocks: Block[] | undefined }) {
         const { className, style } = blockStyle(b);
         return (
           <div key={i} className={className || undefined} style={style}>
-            <BlockView block={b} />
+            <BlockView block={b} index={i} />
           </div>
         );
       })}
