@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { apiPost, apiRequest, fetchMe, type Me } from "@/lib/api";
 import { Avatar } from "./avatar";
 import { VerifiedBadge } from "./verified-badge";
+import { UNREAD_EVENT, type UnreadDetail } from "@/lib/sync";
 
 const NAV_LINKS = [
   { href: "/", label: "হোম" },
@@ -22,7 +23,21 @@ function Bell({ unread, onClick }: { unread: number; onClick?: () => void }) {
       aria-label="Notification"
       onClick={onClick}
     >
-      🔔
+      <svg
+        className="bell-icon"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </svg>
       {unread > 0 ? (
         <span className="bell-badge">{unread > 99 ? "৯৯+" : unread}</span>
       ) : null}
@@ -157,29 +172,70 @@ export function MobileMenu({
 
 export function HeaderAuth() {
   const router = useRouter();
+  const pathname = usePathname();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [unread, setUnread] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  const refreshUnread = useCallback(() => {
+    apiRequest<{ unread_count: number }>(
+      "GET",
+      "/api/v1/me/notifications/unread-count",
+    )
+      .then((d) => setUnread(d.unread_count))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let alive = true;
     fetchMe().then((m) => {
       if (!alive) return;
       setMe(m);
-      if (m) {
-        apiRequest<{ unread_count: number }>(
-          "GET",
-          "/api/v1/me/notifications/unread-count",
-        )
-          .then((d) => alive && setUnread(d.unread_count))
-          .catch(() => {});
-      }
+      if (m) refreshUnread();
     });
     return () => {
       alive = false;
     };
+  }, [refreshUnread]);
+
+  // The bell used to fetch once on mount and go stale for the whole
+  // session. Now: instant updates from the notifications list via
+  // UNREAD_EVENT, plus a refetch on navigation and when the tab
+  // regains focus (new notifications while reading elsewhere).
+  useEffect(() => {
+    const onUnread = (e: Event) => {
+      const detail = (e as CustomEvent<UnreadDetail>).detail;
+      if (!detail) return;
+      setUnread((prev) =>
+        detail.count !== undefined
+          ? detail.count
+          : Math.max(0, prev + (detail.delta ?? 0)),
+      );
+    };
+    window.addEventListener(UNREAD_EVENT, onUnread);
+    return () => window.removeEventListener(UNREAD_EVENT, onUnread);
   }, []);
+
+  useEffect(() => {
+    if (me) refreshUnread();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!me) return;
+    const onFocus = () => refreshUnread();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshUnread();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [me, refreshUnread]);
 
   // Close the mobile menu on Escape or a pointer press outside the header
   // controls (link clicks close it via onClose in MobileMenu).
@@ -200,9 +256,13 @@ export function HeaderAuth() {
   }, [menuOpen]);
 
   const logout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
     setMenuOpen(false);
     await apiPost("/api/v1/auth/logout", {}).catch(() => null);
     setMe(null);
+    setUnread(0);
+    setLoggingOut(false);
     router.push("/");
     router.refresh();
   };
@@ -210,7 +270,9 @@ export function HeaderAuth() {
   return (
     <div ref={rootRef} className="header-controls">
       {me === undefined ? (
-        <div className="header-auth header-desktop" aria-hidden="true" />
+        <div className="header-auth header-desktop" aria-hidden="true">
+          <span className="skl header-auth-skel" />
+        </div>
       ) : !me ? (
         <div className="header-auth header-desktop">
           <Link href="/login" className="auth-login">
@@ -241,9 +303,11 @@ export function HeaderAuth() {
             type="button"
             className="auth-signup"
             style={{ border: "none" }}
-            onClick={logout}
+            disabled={loggingOut}
+            aria-busy={loggingOut}
+            onClick={() => void logout()}
           >
-            Logout
+            {loggingOut ? "অপেক্ষা করুন…" : "Logout"}
           </button>
         </div>
       )}

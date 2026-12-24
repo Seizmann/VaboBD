@@ -4,5 +4,9 @@ import { MyPosts } from "@/components/editor/my-posts";
 export const metadata: Metadata = { title: "আমার পোস্ট", robots: { index: false } };
 
 export default function MyPostsPage() {
-  return <MyPosts />;
+  return (
+    <main className="column page-main">
+      <MyPosts />
+    </main>
+  );
 }

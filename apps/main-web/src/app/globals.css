@@ -562,7 +562,8 @@ details.block-details summary{font-weight:700;cursor:pointer}
 .author-card .like-btn{margin-top:4px;color:var(--green);border-color:transparent}
 .author-card .like-btn.active{background:var(--gold);color:#1b1814;border-color:var(--gold)}
 .profile-follow{margin-top:18px}
-.bell{position:relative}
+.bell{position:relative;display:inline-flex;align-items:center}
+.bell-icon{display:block}
 .bell-badge{background:#b3261e;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;margin-left:5px;vertical-align:super}
 .notification-list{display:grid;gap:12px;margin-top:18px}
 .notification{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:16px 18px;font-size:15px;line-height:1.7}
@@ -682,3 +683,49 @@ img, svg, video, iframe { max-width: 100%; }
 .edit-avatar-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .edit-profile .form-field textarea{min-height:96px}
 .edit-char-count{text-align:right;margin-top:6px}
+/* Instant updates: bookmark rows + disabled/pending affordance */
+.bookmark-row{position:relative}
+.bookmark-remove{margin:6px 4px 0}
+button:disabled{opacity:.55;cursor:not-allowed}
+button[aria-busy="true"]{cursor:progress}
+
+/* Skeletons: shimmer placeholders shaped like the real content.
+   The global reduced-motion rule above already kills the animation;
+   the explicit rule keeps the static block readable on its own. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skl{display:block;border-radius:12px;background:linear-gradient(100deg,#ece2cc 40%,#f7efdb 50%,#ece2cc 60%);background-size:200% 100%;animation:skl-shimmer 1.4s ease-in-out infinite}
+@keyframes skl-shimmer{from{background-position:120% 0}to{background-position:-80% 0}}
+@media (prefers-reduced-motion:reduce){.skl{animation:none;background:#ece2cc}}
+.skl-line{border-radius:999px}
+.skl-lines{display:grid;gap:10px;align-content:start}
+.skl-grow{flex:1;min-width:0}
+.skl-center{justify-items:center}
+.skl-thumb{width:92px;height:92px;border-radius:16px;flex:none}
+@media (max-width:480px){.skl-thumb{width:72px;height:72px}}
+.skl-hero{width:100%;aspect-ratio:16/9;border-radius:18px}
+.skl-side{width:100%;aspect-ratio:16/7;border-radius:16px}
+.skl-cta{height:72px;border-radius:18px}
+.skl-search{height:60px;border-radius:999px}
+.skl-avatar{width:44px;height:44px;border-radius:50%;flex:none}
+.skl-avatar-lg{width:84px;height:84px;border-radius:50%;margin:0 auto}
+.skl-pill{width:170px;height:42px;border-radius:999px;margin:18px auto 0}
+.skl-meta{display:flex;align-items:center;gap:12px}
+.skl-profile{display:grid;justify-items:center;gap:12px}
+.skl-profile .profile-stats{width:100%}
+.skl-comment{display:flex;gap:14px}
+
+/* Toasts */
+.toast-host{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:120;display:grid;gap:10px;width:min(440px,calc(100vw - 32px))}
+.toast{display:flex;align-items:center;gap:12px;background:var(--green);color:#fff;border-radius:16px;padding:14px 16px;font-size:14.5px;font-weight:600;box-shadow:0 16px 40px rgba(60,45,20,.28);animation:toast-in .22s ease both}
+.toast span{flex:1;min-width:0;overflow-wrap:anywhere}
+.toast-close{border:none;background:rgba(255,255,255,.16);color:#fff;width:30px;height:30px;border-radius:50%;flex:none;font-size:13px}
+@keyframes toast-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* Focus + transition polish (reduced-motion rule kills transitions) */
+.search-box:focus-within{box-shadow:0 0 0 3px rgba(176,141,76,.45)}
+.ed-field input:focus,.ed-field select:focus,.ed-field textarea:focus,
+.comment-edit:focus,.report-form select:focus,.report-form textarea:focus{box-shadow:0 0 0 3px rgba(176,141,76,.35)}
+.like-btn,.nav-link,.tag-chip,.category-row,.primary-btn,.auth-login,.auth-signup,.load-more{transition:background-color .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease}
+.thumb img,.hero-thumb img,.side-thumb img,.post-hero img{background:var(--cream-2)}
+.header-auth-skel{width:210px;height:40px;border-radius:999px}
+@media (max-width:860px){.header-auth-skel{display:none}}

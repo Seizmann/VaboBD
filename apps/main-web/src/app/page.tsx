@@ -68,7 +68,7 @@ export default async function HomePage() {
         </Section>
         <Section title="Recent Posts">
           <PostList items={recent.posts} emptyText="এখনো কোনো পোস্ট প্রকাশ হয়নি।" />
-          <LoadMore initialCursor={recent.next_cursor} query={{ sort: "recent" }} />
+          <LoadMore initialCursor={recent.next_cursor} query={{ sort: "recent" }} initialIds={recent.posts.map((p) => p.id)} />
         </Section>
       </div>
 

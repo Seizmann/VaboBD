@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiRequest, formatCount, formatDate } from "@/lib/api";
 import { PayoutSection } from "@/components/payout-section";
+import { WalletSkeleton } from "@/components/skeletons";
 import {
   EARNING_STATUS_LABELS,
   LEDGER_LABELS,
@@ -37,6 +38,7 @@ type State =
 export function WalletPage() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
@@ -83,7 +85,7 @@ export function WalletPage() {
   }, [reloadKey]);
 
   if (state.kind === "loading") {
-    return <p className="eng-note">লোড হচ্ছে…</p>;
+    return <WalletSkeleton />;
   }
   if (state.kind === "guest") {
     return (
@@ -96,7 +98,14 @@ export function WalletPage() {
     );
   }
   if (state.kind === "error") {
-    return <div className="form-error">{state.message}</div>;
+    return (
+      <div className="form-error" role="alert">
+        {state.message}{" "}
+        <button type="button" className="report-link" onClick={reload}>
+          আবার চেষ্টা করুন
+        </button>
+      </div>
+    );
   }
 
   const { wallet, ledger, earning, totals } = state;
@@ -112,6 +121,7 @@ export function WalletPage() {
   const loadMore = async () => {
     if (state.kind !== "ready" || !state.nextCursor || loadingMore) return;
     setLoadingMore(true);
+    setMoreError(false);
     try {
       const page = await apiRequest<{
         entries: LedgerEntry[];
@@ -130,7 +140,8 @@ export function WalletPage() {
           : prev,
       );
     } catch {
-      // Keep what is on screen; the button stays for a retry.
+      // Keep what is on screen; say so instead of failing silently.
+      setMoreError(true);
     } finally {
       setLoadingMore(false);
     }
@@ -269,6 +280,11 @@ export function WalletPage() {
             ))}
           </div>
         )}
+        {moreError ? (
+          <p className="form-error" role="alert" style={{ marginTop: 14 }}>
+            আরও ledger entry আনা যায়নি। আবার চেষ্টা করুন।
+          </p>
+        ) : null}
         {state.nextCursor ? (
           <button
             type="button"

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { fetchPosts, fetchProfile, formatCount, formatDate } from "@/lib/api";
+import { fetchPosts, fetchProfile, formatDate } from "@/lib/api";
 import { Avatar, PostList, Section, VerifiedBadge } from "@/components/ui";
 import { LoadMore } from "@/components/load-more";
-import { ProfileActions } from "@/components/profile-actions";
+import { ProfileStats } from "@/components/engagement";
 
 type Props = { params: Promise<{ username: string }> };
 
@@ -51,27 +51,16 @@ export default async function ProfilePage({ params }: Props) {
         {profile ? (
           <p className="eng-note">{formatDate(profile.joined_at)} থেকে VaboBD-তে</p>
         ) : null}
-        <div className="profile-stats">
-          <div>
-            <b>{formatCount(profile?.post_count ?? page.posts.length)}</b>
-            <span>পোস্ট</span>
-          </div>
-          <div>
-            <b>{formatCount(profile?.follower_count ?? 0)}</b>
-            <span>Follower</span>
-          </div>
-          <div>
-            <b>{formatCount(profile?.following_count ?? 0)}</b>
-            <span>Following</span>
-          </div>
-        </div>
-        <div className="profile-follow">
-          <ProfileActions username={profile?.username ?? username} />
-        </div>
+        <ProfileStats
+          username={profile?.username ?? username}
+          postCount={profile?.post_count ?? page.posts.length}
+          followerCount={profile?.follower_count ?? 0}
+          followingCount={profile?.following_count ?? 0}
+        />
       </div>
       <Section title="পোস্টসমূহ">
         <PostList items={page.posts} emptyText="এখনো কোনো পোস্ট প্রকাশ হয়নি।" />
-        <LoadMore initialCursor={page.next_cursor} query={{ author: username }} />
+        <LoadMore initialCursor={page.next_cursor} query={{ author: username }} initialIds={page.posts.map((p) => p.id)} />
       </Section>
     </main>
   );

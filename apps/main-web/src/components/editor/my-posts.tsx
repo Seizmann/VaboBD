@@ -1,10 +1,11 @@
 "use client";
 
 // /my-posts — own posts with status, edit links back into the editor.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest, fetchMe, formatDate, type Post } from "@/lib/api";
+import { PostListSkeleton } from "@/components/skeletons";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -19,27 +20,36 @@ export function MyPosts() {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
+  const load = useCallback(
+    async (silent = false) => {
       const me = await fetchMe();
-      if (!alive) return;
       if (!me) {
         router.replace("/login?next=/my-posts");
         return;
       }
       try {
         const data = await apiRequest<{ posts: Post[] }>("GET", "/api/v1/me/posts");
-        if (alive) setPosts(data.posts ?? []);
+        setPosts(data.posts ?? []);
+        setError("");
       } catch (err) {
-        if (alive) {
+        if (!silent) {
           setError(err instanceof ApiError ? err.message : "পোস্ট আনা যায়নি।");
           setPosts([]);
         }
       }
+    },
+    [router],
+  );
+
+  useEffect(() => {
+    void (async () => {
+      await load();
     })();
-    return () => { alive = false; };
-  }, [router]);
+    // Moderation/publish elsewhere: refresh silently on return.
+    const onFocus = () => void load(true);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [load]);
 
   return (
     <div>
@@ -48,9 +58,16 @@ export function MyPosts() {
         <Link href="/write" className="primary-btn">+ নতুন পোস্ট লিখুন</Link>{" "}
         <Link href="/trainer/apply" className="like-btn">Trainer হতে আবেদন</Link>
       </p>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}{" "}
+          <button type="button" className="report-link" onClick={() => void load()}>
+            আবার চেষ্টা করুন
+          </button>
+        </p>
+      ) : null}
       {posts === null ? (
-        <p>লোড হচ্ছে…</p>
+        <PostListSkeleton rows={4} />
       ) : posts.length === 0 ? (
         <div className="empty-state">এখনো কোনো পোস্ট নেই। প্রথমটা লিখে ফেলুন!</div>
       ) : (

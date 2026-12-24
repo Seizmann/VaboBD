@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ApiError, apiPost, apiRequest } from "@/lib/api";
+import { PostListSkeleton } from "@/components/skeletons";
 
 interface ConsentRequest {
   request_id: string;
@@ -39,6 +40,7 @@ export function ConsentCard() {
   }, [requestId]);
 
   async function decide(action: "approve" | "deny") {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -61,7 +63,7 @@ export function ConsentCard() {
       </>
     );
   }
-  if (!info) return <p>লোড হচ্ছে...</p>;
+  if (!info) return <PostListSkeleton rows={2} />;
 
   return (
     <>
