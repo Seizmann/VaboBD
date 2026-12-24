@@ -6,13 +6,15 @@ VaboBD ([vabobd.top](https://vabobd.top)) is a Bangla community blogging platfor
 
 ## Status
 
-**Live, building out.** Roadmap steps 1–9 are done and deployed (main-web on Vercel at vabobd.top, Go backend on the home server behind Cloudflare Tunnel at api.vabobd.top): foundation, schema, backend, auth, posts API, media pipeline, main web, editor, engagement. Step 10 (moderation + admin SPA, `docs/admin.md`) is done. Step 11 (search, `docs/search.md`) is done. Step 12 (email via Brevo, `docs/email.md`) is done. Step 13 (wallet/Vabna earning, `docs/wallet.md`) is done. Step 14 (payouts, `docs/payouts.md`) is done. Step 15 (MCP server, `docs/mcp.md`) is in this branch/PR. Legal pages, hardening, and launch remain.
+**Live, building out.** Roadmap steps 1–16 are done and deployed: foundation, schema, backend, auth, posts API, media pipeline, main web, editor, engagement, moderation + admin SPA (`docs/admin.md`), search (`docs/search.md`), email via Brevo (`docs/email.md`), wallet/Vabna earning (`docs/wallet.md`), payouts (`docs/payouts.md`), the MCP server (`docs/mcp.md`), and legal/info pages. Live surfaces: main web on Vercel at [vabobd.top](https://vabobd.top), Go backend on the home server behind Cloudflare Tunnel at api.vabobd.top, admin SPA at officia.vabobd.top, and the MCP server on Manufact at mcp.vabobd.top with OAuth 2.1 login + consent on vabobd.top (`docs/mcp-oauth.md`). Step 17 (hardening: E2E/visual/accessibility/load tests, backup + restore, monitoring/alerts, staging) is in progress. Step 18 (launch: seed content, Founding Trainer recruitment, Search Console/analytics) is next.
 
 - Product requirements and roadmap: [`REQUIREMENT.md`](REQUIREMENT.md)
 - Agent and contributor rules: [`AGENTS.md`](AGENTS.md)
 - Contribution workflow and licence rule: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Backend architecture, config, and endpoints: [`docs/backend.md`](docs/backend.md)
 - Deploy runbook: [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md)
+- Backup and restore: [`docs/backup-restore.md`](docs/backup-restore.md)
+- Monitoring and alerts: [`docs/monitoring.md`](docs/monitoring.md)
 
 ## Stack
 
