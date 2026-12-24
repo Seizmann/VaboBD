@@ -24,3 +24,13 @@ test("my-posts redirects to login when unauthenticated", async ({ page }) => {
   await page.goto("/my-posts");
   await page.waitForURL(/\/login/);
 });
+
+test("notifications redirects to login when unauthenticated", async ({ page }) => {
+  await page.goto("/notifications");
+  await page.waitForURL(/\/login/);
+});
+
+test("bookmarks redirects to login when unauthenticated", async ({ page }) => {
+  await page.goto("/bookmarks");
+  await page.waitForURL(/\/login/);
+});

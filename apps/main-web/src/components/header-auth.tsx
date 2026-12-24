@@ -3,16 +3,26 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { apiPost, fetchMe, type Me } from "@/lib/api";
+import { apiPost, apiRequest, fetchMe, type Me } from "@/lib/api";
 
 export function HeaderAuth() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     let alive = true;
     fetchMe().then((m) => {
-      if (alive) setMe(m);
+      if (!alive) return;
+      setMe(m);
+      if (m) {
+        apiRequest<{ unread_count: number }>(
+          "GET",
+          "/api/v1/me/notifications/unread-count",
+        )
+          .then((d) => alive && setUnread(d.unread_count))
+          .catch(() => {});
+      }
     });
     return () => {
       alive = false;
@@ -34,6 +44,13 @@ export function HeaderAuth() {
   }
   return (
     <div className="header-auth">
+      <Link href="/notifications" className="auth-login bell" aria-label="Notification">
+        🔔
+        {unread > 0 ? <span className="bell-badge">{unread > 99 ? "৯৯+" : unread}</span> : null}
+      </Link>
+      <Link href="/bookmarks" className="auth-login">
+        সংরক্ষিত
+      </Link>
       <Link href="/my-posts" className="auth-login">
         আমার পোস্ট
       </Link>
