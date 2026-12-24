@@ -40,6 +40,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   csrf_origin_mismatch: "Origin অনুমোদিত নয়। সঠিক domain থেকে খুলুন।",
   not_found: "পাওয়া যায়নি।",
   network: "Server-এ পৌঁছানো যাচ্ছে না। Internet connection দেখুন।",
+  transaction_id_required: "Transaction ID (TrxID) দেওয়া বাধ্যতামূলক।",
+  payout_open_exists: "ব্যবহারকারীর একটি payout অনুরোধ ইতিমধ্যে চলমান আছে।",
+  below_minimum: "পরিমাণ সর্বনিম্ন payout-এর চেয়ে কম।",
+  insufficient_balance: "Withdrawable balance যথেষ্ট নয়।",
 };
 
 export function errorMessage(code: string, fallback?: string): string {

@@ -100,3 +100,79 @@ export const EARNING_STATUS_LABELS: Record<string, string> = {
   approved: "অনুমোদিত",
   reversed: "বাতিল",
 };
+
+// --- Payouts (step 14) ---
+
+export type PayoutMethodType = "bkash" | "nagad" | "rocket" | "bank";
+
+export interface PayoutMethod {
+  id: string;
+  method_type: PayoutMethodType;
+  masked_value: string;
+  account_name: string;
+  bank_name?: string;
+  account_number?: string; // own detail only; lists are masked
+  branch_name?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PayoutStatus =
+  | "pending"
+  | "approved"
+  | "paid"
+  | "rejected"
+  | "cancelled";
+
+export interface PayoutRequest {
+  id: string;
+  method_id: string;
+  method_type: PayoutMethodType;
+  masked_value: string;
+  amount_vabna: number;
+  locked_rate_poisha_per_100_vabna: number;
+  bdt_amount_poisha: number;
+  status: PayoutStatus;
+  transaction_id: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+  approved_at: string | null;
+  paid_at: string | null;
+  rejected_at: string | null;
+  cancelled_at: string | null;
+}
+
+export const PAYOUT_METHOD_LABELS: Record<string, string> = {
+  bkash: "bKash",
+  nagad: "Nagad",
+  rocket: "Rocket",
+  bank: "Bank",
+};
+
+export const PAYOUT_STATUS_LABELS: Record<string, string> = {
+  pending: "অপেক্ষমাণ",
+  approved: "অনুমোদিত — পাঠানো হচ্ছে",
+  paid: "সম্পন্ন",
+  rejected: "প্রত্যাখ্যাত (ভাবনা ফেরত)",
+  cancelled: "বাতিল (ভাবনা ফেরত)",
+};
+
+/** Bangladeshi mobile: 01[3-9] + 8 digits (spaces/hyphens ignored). */
+export function isValidBdMobile(raw: string): boolean {
+  return /^01[3-9]\d{8}$/.test(raw.replace(/[\s-]/g, ""));
+}
+
+/** Minimum payout for a method type from the wallet settings. */
+export function minPayoutFor(
+  wallet: Pick<WalletInfo, "min_payout_mobile_vabna" | "min_payout_bank_vabna">,
+  methodType: string,
+): number {
+  return methodType === "bank"
+    ? wallet.min_payout_bank_vabna
+    : wallet.min_payout_mobile_vabna;
+}
+
+/** An open payout blocks a new request and method edit/delete. */
+export function hasOpenPayout(payouts: PayoutRequest[]): boolean {
+  return payouts.some((p) => p.status === "pending" || p.status === "approved");
+}

@@ -143,3 +143,16 @@ describe("wallet formatting", () => {
     expect(formatRate(1000)).toBe("১০০ ভাবনা = ৳১০");
   });
 });
+
+describe("payout labels", () => {
+  it("has Bangla labels for every payout status and method", async () => {
+    const { PAYOUT_METHOD_LABELS, PAYOUT_QUEUE_TABS, PAYOUT_STATUS_LABELS } =
+      await import("./helpers");
+    for (const status of PAYOUT_QUEUE_TABS) {
+      expect(PAYOUT_STATUS_LABELS[status]).toBeTruthy();
+    }
+    for (const method of ["bkash", "nagad", "rocket", "bank"]) {
+      expect(PAYOUT_METHOD_LABELS[method]).toBeTruthy();
+    }
+  });
+});

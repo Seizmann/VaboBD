@@ -506,3 +506,5 @@ details.block-details summary{font-weight:700;cursor:pointer}
 .wallet-ledger-row{display:flex;justify-content:space-between;align-items:center;gap:16px}
 .wallet-plus{color:var(--green);white-space:nowrap}
 .wallet-minus{color:#b3261e;white-space:nowrap}
+.wallet-subtitle{font-size:17px;margin:26px 0 12px;color:var(--green)}
+.wallet-form{max-width:520px;margin-top:18px}
