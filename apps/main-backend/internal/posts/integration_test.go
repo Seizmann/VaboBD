@@ -252,7 +252,8 @@ func TestIntegrationTrustedLimitAndAutoTrust(t *testing.T) {
 		postField(body, "status") != "published" {
 		t.Fatalf("trusted submit: %d %v", status, body)
 	}
-	// Feature is admin-only; mod is admin here.
+	// Feature is moderator/admin-only; mod is admin here (moderator path
+	// is covered by TestIntegrationFeaturedStaffOnly).
 	if status, body, _ := mod.do("POST", "/api/v1/moderation/posts/"+id+"/feature", `{"featured":true}`); status != 200 ||
 		postField(body, "is_featured") != true {
 		t.Fatalf("feature: %d %v", status, body)
@@ -321,5 +322,180 @@ func TestIntegrationTrustedLimitAndAutoTrust(t *testing.T) {
 	status, body, _ = guest.do("GET", "/api/v1/posts?limit=2&cursor="+body["next_cursor"].(string), "")
 	if status != 200 || len(body["posts"].([]any)) == 0 {
 		t.Fatalf("page 2: %d %v", status, body)
+	}
+}
+
+func listIDs(t *testing.T, body map[string]any) []string {
+	t.Helper()
+	posts, ok := body["posts"].([]any)
+	if !ok {
+		t.Fatalf("posts missing: %v", body)
+	}
+	ids := make([]string, 0, len(posts))
+	for _, raw := range posts {
+		ids = append(ids, raw.(map[string]any)["id"].(string))
+	}
+	return ids
+}
+
+// Hot = most valid earning views in the last 7 Dhaka calendar days
+// (today + previous 6). Old valid views and recent invalid views must
+// not count; zero-recent-view posts fall back to recency.
+func TestIntegrationHotSortRecentValidViews(t *testing.T) {
+	pool, app := setup(t)
+	ctx := context.Background()
+	author, authorID := signupVerified(t, pool, app, "hotowner")
+	if _, err := pool.Exec(ctx, `update profiles set trust_level='trusted' where user_id=$1::uuid`, authorID); err != nil {
+		t.Fatal(err)
+	}
+	publish := func(name string, publishedDaysAgo int) string {
+		id, _ := createDraft(t, author, "Hot "+name+" "+runSuffix)
+		if status, body, _ := author.do("POST", "/api/v1/posts/"+id+"/submit", ""); status != 200 ||
+			postField(body, "status") != "published" {
+			t.Fatalf("publish %s: %d %v", name, status, body)
+		}
+		if _, err := pool.Exec(ctx, `
+			update posts set published_at = now() - ($2 || ' days')::interval where id=$1::uuid`,
+			id, fmt.Sprint(publishedDaysAgo)); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// Recency alone would order D > C > B > A.
+	idA := publish("A", 4)
+	idB := publish("B", 3)
+	idC := publish("C", 2)
+	idD := publish("D", 1)
+
+	seedViews := func(postID, label string, n, daysAgo int, valid bool) {
+		for i := 0; i < n; i++ {
+			if _, err := pool.Exec(ctx, `
+				insert into post_earning_views (post_id, reader_hash, view_date, active_seconds, is_valid)
+				values ($1::uuid, $2, (now() at time zone 'Asia/Dhaka')::date - $3::int, 60, $4)`,
+				postID, fmt.Sprintf("hot-%s-%s-%d", runSuffix, label, i), daysAgo, valid); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	seedViews(idA, "a-recent", 4, 1, true)
+	seedViews(idA, "a-boundary", 1, 6, true) // oldest day inside the window
+	seedViews(idB, "b-boundary", 3, 7, true) // first day outside the window
+	seedViews(idB, "b-old", 7, 10, true)
+	seedViews(idC, "c-recent", 2, 0, true)
+	seedViews(idC, "c-invalid", 5, 0, false)
+	// D: no views at all.
+
+	guest := &client{t: t, app: app}
+	base := "/api/v1/posts?sort=hot&author=hotowner" + runSuffix
+	status, body, _ := guest.do("GET", base, "")
+	if status != 200 {
+		t.Fatalf("hot list: %d %v", status, body)
+	}
+	want := []string{idA, idC, idD, idB}
+	if got := listIDs(t, body); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("hot order = %v, want %v (A=5 recent valid, C=2, D=0 newer, B=0 recent)", got, want)
+	}
+
+	// Cursor pagination over the same ranking: no duplicates or skips.
+	status, body, _ = guest.do("GET", base+"&limit=2", "")
+	if status != 200 || fmt.Sprint(listIDs(t, body)) != fmt.Sprint(want[:2]) || body["next_cursor"] == "" {
+		t.Fatalf("hot page 1: %d %v", status, body)
+	}
+	status, body, _ = guest.do("GET", base+"&limit=2&cursor="+body["next_cursor"].(string), "")
+	if status != 200 || fmt.Sprint(listIDs(t, body)) != fmt.Sprint(want[2:]) || body["next_cursor"] != "" {
+		t.Fatalf("hot page 2: %d %v", status, body)
+	}
+	// A pre-change cursor (float hot_score) is a clean 400, not a crash.
+	legacy := "eyJwIjoxLCJpIjoiMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiaCI6My41fQ"
+	if status, body, _ := guest.do("GET", base+"&cursor="+legacy, ""); status != 400 ||
+		errCode(body) != "invalid_cursor" {
+		t.Fatalf("legacy hot cursor: %d %v", status, body)
+	}
+}
+
+// Featured is moderator/admin only: authors cannot set is_featured via
+// create/update payloads, and non-staff roles get 403 on the endpoint.
+func TestIntegrationFeaturedStaffOnly(t *testing.T) {
+	pool, app := setup(t)
+	ctx := context.Background()
+	author, _ := signupVerified(t, pool, app, "featauthor")
+	mod, modID := signupVerified(t, pool, app, "featmod")
+	if _, err := pool.Exec(ctx, `update users set role='moderator' where id=$1::uuid`, modID); err != nil {
+		t.Fatal(err)
+	}
+
+	// is_featured in the create payload is ignored.
+	status, body, _ := author.do("POST", "/api/v1/posts", fmt.Sprintf(
+		`{"title":"Featured Gate %s","category_slug":"tips-and-tricks","is_featured":true,
+		  "block_json":[{"type":"paragraph","text":"hello body"}]}`, runSuffix))
+	if status != 201 || postField(body, "is_featured") != false {
+		t.Fatalf("create with is_featured: %d %v", status, body)
+	}
+	postID := postField(body, "id").(string)
+	// ...and in the update payload too.
+	status, body, _ = author.do("PATCH", "/api/v1/posts/"+postID, `{"is_featured":true}`)
+	if status != 200 || postField(body, "is_featured") != false {
+		t.Fatalf("update with is_featured: %d %v", status, body)
+	}
+	if status, _, _ := author.do("POST", "/api/v1/posts/"+postID+"/submit", ""); status != 200 {
+		t.Fatalf("submit: %d", status)
+	}
+	if status, body, _ := mod.do("POST", "/api/v1/moderation/posts/"+postID+"/approve", ""); status != 200 ||
+		postField(body, "status") != "published" {
+		t.Fatalf("approve: %d %v", status, body)
+	}
+
+	// Regular author, trusted author, trainer, and official author: 403.
+	if status, _, _ := author.do("POST", "/api/v1/moderation/posts/"+postID+"/feature",
+		`{"featured":true}`); status != 403 {
+		t.Fatalf("regular author feature: %d", status)
+	}
+	trusted, trustedID := signupVerified(t, pool, app, "feattrusted")
+	if _, err := pool.Exec(ctx, `update profiles set trust_level='trusted' where user_id=$1::uuid`, trustedID); err != nil {
+		t.Fatal(err)
+	}
+	trainer, trainerID := signupVerified(t, pool, app, "feattrainer")
+	if _, err := pool.Exec(ctx, `update profiles set trainer_status='approved' where user_id=$1::uuid`, trainerID); err != nil {
+		t.Fatal(err)
+	}
+	official, officialID := signupVerified(t, pool, app, "featofficial")
+	if _, err := pool.Exec(ctx, `update users set is_official=true where id=$1::uuid`, officialID); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]*client{"trusted": trusted, "trainer": trainer, "official": official} {
+		if status, _, _ := c.do("POST", "/api/v1/moderation/posts/"+postID+"/feature",
+			`{"featured":true}`); status != 403 {
+			t.Fatalf("%s feature: %d, want 403", name, status)
+		}
+	}
+
+	// Moderator can feature and unfeature; sort=featured reflects both.
+	guest := &client{t: t, app: app}
+	featuredList := "/api/v1/posts?sort=featured&author=featauthor" + runSuffix
+	if status, body, _ := mod.do("POST", "/api/v1/moderation/posts/"+postID+"/feature",
+		`{"featured":true}`); status != 200 || postField(body, "is_featured") != true {
+		t.Fatalf("moderator feature: %d %v", status, body)
+	}
+	if status, body, _ := guest.do("GET", featuredList, ""); status != 200 ||
+		fmt.Sprint(listIDs(t, body)) != fmt.Sprint([]string{postID}) {
+		t.Fatalf("featured list after feature: %d %v", status, body)
+	}
+	if status, body, _ := mod.do("POST", "/api/v1/moderation/posts/"+postID+"/feature",
+		`{"featured":false}`); status != 200 || postField(body, "is_featured") != false {
+		t.Fatalf("moderator unfeature: %d %v", status, body)
+	}
+	if status, body, _ := guest.do("GET", featuredList, ""); status != 200 || len(listIDs(t, body)) != 0 {
+		t.Fatalf("featured list after unfeature: %d %v", status, body)
+	}
+
+	// Both actions left audit rows by the moderator.
+	for _, action := range []string{"post.featured", "post.unfeatured"} {
+		var n int
+		if err := pool.QueryRow(ctx, `
+			select count(*) from audit_log
+			where actor_id=$1::uuid and action=$2 and entity_type='post' and entity_id=$3`,
+			modID, action, postID).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("audit %s = %d err=%v", action, n, err)
+		}
 	}
 }

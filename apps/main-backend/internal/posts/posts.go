@@ -51,21 +51,13 @@ func (s *Service) Register(app *fiber.App) {
 	g.Post("/moderation/posts/:id/reject", s.auth.RequireAuth, s.requireModerator, s.rejectPost)
 	g.Post("/moderation/posts/:id/hide", s.auth.RequireAuth, s.requireModerator, s.hidePost)
 	g.Post("/moderation/posts/:id/unhide", s.auth.RequireAuth, s.requireModerator, s.unhidePost)
-	g.Post("/moderation/posts/:id/feature", s.auth.RequireAuth, s.requireAdmin, s.featurePost)
+	g.Post("/moderation/posts/:id/feature", s.auth.RequireAuth, s.requireModerator, s.featurePost)
 }
 
 func (s *Service) requireModerator(c fiber.Ctx) error {
 	p := auth.PrincipalFrom(c)
 	if p == nil || (p.Role != "moderator" && p.Role != "admin") {
 		return writeErr(c, fiber.StatusForbidden, "forbidden", "Moderator access required")
-	}
-	return c.Next()
-}
-
-func (s *Service) requireAdmin(c fiber.Ctx) error {
-	p := auth.PrincipalFrom(c)
-	if p == nil || p.Role != "admin" {
-		return writeErr(c, fiber.StatusForbidden, "forbidden", "Admin access required")
 	}
 	return c.Next()
 }
@@ -136,8 +128,9 @@ type postItem struct {
 	authorID   string
 	categoryID string
 	plainText  string
-	hotScore   float64
-	deletedAt  *time.Time
+	// recentValidViews ranks sort=hot; never serialized.
+	recentValidViews int64
+	deletedAt        *time.Time
 }
 
 const postSelect = `
@@ -145,7 +138,7 @@ select p.id::text, p.title, p.slug, p.excerpt, p.status,
   c.name, c.slug, p.author_id::text, p.category_id::text,
   pr.username, pr.display_name,
   p.featured_media_id::text, p.is_featured, p.is_ai_generated,
-  p.view_count, p.hot_score, p.published_at, p.created_at, p.updated_at,
+  p.view_count, hv.recent_valid_views, p.published_at, p.created_at, p.updated_at,
   p.block_json, p.plain_text, p.rendered_html, p.rejection_reason, p.deleted_at,
   coalesce((select array_agg(t.slug order by t.slug) from post_tags pt
             join tags t on t.id = pt.tag_id where pt.post_id = p.id), '{}'),
@@ -153,7 +146,17 @@ select p.id::text, p.title, p.slug, p.excerpt, p.status,
   (select count(*) from comments cm where cm.post_id = p.id and cm.status = 'visible')
 from posts p
 join categories c on c.id = p.category_id
-join profiles pr on pr.user_id = p.author_id `
+join profiles pr on pr.user_id = p.author_id
+-- Hot rank: valid earning views in the last 7 Asia/Dhaka calendar days
+-- (today + previous 6; view_date is a Dhaka date, see wallet.views).
+-- The lateral alias is usable in both ORDER BY and the cursor WHERE, and
+-- the partial index (post_id, view_date) where is_valid serves the count.
+-- Zero-view posts count 0 and fall back to recency in the hot order.
+left join lateral (
+  select count(*) as recent_valid_views from post_earning_views pev
+  where pev.post_id = p.id and pev.is_valid
+    and pev.view_date >= (now() at time zone 'Asia/Dhaka')::date - 6
+) hv on true `
 
 func scanPost(row pgx.Row) (*postItem, error) {
 	var p postItem
@@ -162,7 +165,7 @@ func scanPost(row pgx.Row) (*postItem, error) {
 		&p.Category.Name, &p.Category.Slug, &p.authorID, &p.categoryID,
 		&p.Author.Username, &p.Author.DisplayName,
 		&p.FeaturedMediaID, &p.IsFeatured, &p.IsAIGenerated,
-		&p.ViewCount, &p.hotScore, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt,
+		&p.ViewCount, &p.recentValidViews, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt,
 		&p.BlockJSON, &p.plainText, &p.RenderedHTML, &p.RejectionReason, &p.deletedAt,
 		&tags, &p.LikeCount, &p.CommentCount)
 	if err != nil {
@@ -304,9 +307,9 @@ func (s *Service) listPosts(c fiber.Ctx) error {
 			return writeErr(c, fiber.StatusBadRequest, "invalid_cursor", "Invalid cursor")
 		}
 		if sort == "hot" {
-			args = append(args, cur.Hot, cursorTime(cur), cur.ID)
+			args = append(args, cur.HotViews, cursorTime(cur), cur.ID)
 			n := len(args)
-			where = append(where, "(p.hot_score, p.published_at, p.id) < ($"+strconv.Itoa(n-2)+", $"+strconv.Itoa(n-1)+", $"+strconv.Itoa(n)+"::uuid)")
+			where = append(where, "(hv.recent_valid_views, p.published_at, p.id) < ($"+strconv.Itoa(n-2)+", $"+strconv.Itoa(n-1)+", $"+strconv.Itoa(n)+"::uuid)")
 		} else {
 			args = append(args, cursorTime(cur), cur.ID)
 			n := len(args)
@@ -315,7 +318,7 @@ func (s *Service) listPosts(c fiber.Ctx) error {
 	}
 	order := "p.published_at desc, p.id desc"
 	if sort == "hot" {
-		order = "p.hot_score desc, p.published_at desc, p.id desc"
+		order = "hv.recent_valid_views desc, p.published_at desc, p.id desc"
 	}
 	args = append(args, limit+1)
 	query := postSelect + "where " + strings.Join(where, " and ") +
@@ -341,7 +344,7 @@ func (s *Service) listPosts(c fiber.Ctx) error {
 	if len(items) > limit {
 		last := items[limit-1]
 		items = items[:limit]
-		cur := cursor{ID: last.ID, Hot: last.hotScore}
+		cur := cursor{ID: last.ID, HotViews: last.recentValidViews}
 		if last.PublishedAt != nil {
 			cur.PublishedNano = last.PublishedAt.UnixNano()
 		}
@@ -1010,11 +1013,34 @@ func (s *Service) featurePost(c fiber.Ctx) error {
 	if !bindJSON(c, &in) {
 		return writeErr(c, fiber.StatusBadRequest, "invalid_input", "Invalid JSON")
 	}
-	if _, err := s.pool.Exec(c.Context(),
+	// Featured is staff-only (moderator/admin route gate); authors cannot
+	// set is_featured through create/update/internal payloads. The audit
+	// row commits in the same tx as the flag change.
+	ctx := c.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return internalErr(c)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx,
 		`update posts set is_featured=$2, updated_at=now() where id=$1::uuid`, post.ID, in.Featured); err != nil {
 		return internalErr(c)
 	}
-	updated, err := s.postByID(c.Context(), post.ID)
+	action := "post.unfeatured"
+	if in.Featured {
+		action = "post.featured"
+	}
+	meta, _ := json.Marshal(map[string]any{"featured": in.Featured, "slug": post.Slug})
+	if _, err := tx.Exec(ctx, `
+		insert into audit_log (actor_id, action, entity_type, entity_id, metadata)
+		values ($1::uuid, $2, 'post', $3, $4::jsonb)`,
+		auth.PrincipalFrom(c).ID, action, post.ID, string(meta)); err != nil {
+		return internalErr(c)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return internalErr(c)
+	}
+	updated, err := s.postByID(ctx, post.ID)
 	if err != nil {
 		return internalErr(c)
 	}

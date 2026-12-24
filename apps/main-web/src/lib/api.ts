@@ -79,19 +79,59 @@ async function getJSON<T>(path: string): Promise<T | null> {
   }
 }
 
-async function withImages(posts: Post[]): Promise<Post[]> {
+type MediaRef = { url?: string; alt_text?: string };
+
+async function withResolvedImages(
+  posts: Post[],
+  loadMedia: (mediaId: string) => Promise<MediaRef | null>,
+): Promise<Post[]> {
+  // One request per distinct featured image, however many posts share it.
+  const cache = new Map<string, Promise<MediaRef | null>>();
   return Promise.all(
     posts.map(async (p) => {
-      if (!p.featured_media_id) return p;
-      const data = await getJSON<{
-        media?: { url?: string; alt_text?: string };
-      }>(`/api/v1/media/${p.featured_media_id}`);
-      const media = data?.media;
+      if (!p.featured_media_id || p.image_url) return p;
+      let pending = cache.get(p.featured_media_id);
+      if (!pending) {
+        pending = loadMedia(p.featured_media_id).catch(() => null);
+        cache.set(p.featured_media_id, pending);
+      }
+      const media = await pending;
       return media?.url
         ? { ...p, image_url: media.url, image_alt: media.alt_text ?? "" }
         : p;
     }),
   );
+}
+
+async function withImages(posts: Post[]): Promise<Post[]> {
+  return withResolvedImages(posts, async (mediaId) => {
+    const data = await getJSON<{ media?: MediaRef }>(
+      `/api/v1/media/${encodeURIComponent(mediaId)}`,
+    );
+    return data?.media ?? null;
+  });
+}
+
+/**
+ * Client-side twin of withImages for posts fetched in the browser
+ * (LoadMore, bookmarks): the posts API returns featured_media_id only,
+ * so resolve it to image_url via GET /api/v1/media/:id -> {media:{url}}.
+ * Plain browser fetch (no Next-only options); any failure keeps the post
+ * unchanged so ThumbArt falls back to its letter placeholder.
+ */
+export async function resolvePostImages(posts: Post[]): Promise<Post[]> {
+  return withResolvedImages(posts, async (mediaId) => {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/api/v1/media/${encodeURIComponent(mediaId)}`,
+      {},
+      5000,
+    );
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as {
+      media?: MediaRef;
+    } | null;
+    return data?.media ?? null;
+  });
 }
 
 export interface PostPage {

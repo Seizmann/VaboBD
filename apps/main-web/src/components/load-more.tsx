@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { API_BASE, type Post } from "@/lib/api";
+import { API_BASE, resolvePostImages, type Post } from "@/lib/api";
 import { PostRow } from "./ui";
 
 export function LoadMore({
@@ -47,7 +47,10 @@ export function LoadMore({
                 posts: Post[];
                 next_cursor: string | null;
               };
-              setExtra((prev) => [...prev, ...data.posts]);
+              // Client fetch skips the server-side withImages(), so resolve
+              // featured_media_id -> image_url here or thumbs stay placeholders.
+              const posts = await resolvePostImages(data.posts ?? []);
+              setExtra((prev) => [...prev, ...posts]);
               setCursor(data.next_cursor);
             } catch {
               setFailed(true);
