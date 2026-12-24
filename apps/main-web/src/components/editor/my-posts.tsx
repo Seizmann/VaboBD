@@ -45,7 +45,8 @@ export function MyPosts() {
     <div>
       <h1 className="page-title">আমার পোস্ট</h1>
       <p style={{ marginBottom: 18 }}>
-        <Link href="/write" className="primary-btn">+ নতুন পোস্ট লিখুন</Link>
+        <Link href="/write" className="primary-btn">+ নতুন পোস্ট লিখুন</Link>{" "}
+        <Link href="/trainer/apply" className="like-btn">Trainer হতে আবেদন</Link>
       </p>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       {posts === null ? (

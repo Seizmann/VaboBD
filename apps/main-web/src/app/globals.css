@@ -215,6 +215,8 @@ main.column { padding-bottom: 40px; }
   border-radius: 50%; color: #fff; font-weight: 700; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
 }
+.avatar-img { object-fit: cover; background: var(--cream-2); }
+.auth-profile { display: inline-flex; align-items: center; gap: 8px; }
 .body-text { font-size: 16.5px; line-height: 1.85; margin-top: 22px; }
 .body-text p { margin-bottom: 16px; }
 .body-text h2 {

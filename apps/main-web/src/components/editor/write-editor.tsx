@@ -35,7 +35,7 @@ const SAVE_LABEL: Record<SaveState, string> = {
   dirty: "পরিবর্তন সেভ হয়নি…",
   saving: "সেভ হচ্ছে…",
   saved: "সেভ হয়েছে ✓",
-  error: "সেভ ব্যর্থ — আবার চেষ্টা হবে",
+  error: "সেভ ব্যর্থ — আবার Draft সেভ চাপুন",
   "needs-meta": "শিরোনাম ও category দিলে auto-save হবে",
 };
 
@@ -114,8 +114,16 @@ export function WriteEditor() {
       setError("");
       return id;
     } catch (err) {
+      // Keep dirty so blur/autosave (or the save button) retries without a
+      // reload; apiRequest times out after 15s, so a hung save lands here
+      // instead of wedging savingRef forever.
+      dirtyRef.current = true;
       setSaveState("error");
-      setError(err instanceof ApiError ? err.message : "সেভ করা যায়নি।");
+      setError(
+        err instanceof ApiError
+          ? `${err.message} আবার “Draft সেভ করুন” চাপলেই retry হবে।`
+          : "সেভ করা যায়নি। আবার “Draft সেভ করুন” চাপলেই retry হবে।",
+      );
       return s.postId;
     } finally {
       savingRef.current = false;
