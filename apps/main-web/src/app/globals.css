@@ -669,3 +669,9 @@ img, svg, video, iframe { max-width: 100%; }
 .ext-guard-cancel{flex:1;border:1px solid var(--line);background:#fff;border-radius:999px;padding:13px 18px;font-weight:700;cursor:pointer}
 .ext-guard-continue{flex:1;border:none;background:var(--green);color:#fff;border-radius:999px;padding:13px 18px;font-weight:700;cursor:pointer;word-break:break-word}
 @media print{.site-header,.site-footer,.post-share,.back-to-top,.reading-progress,.font-size-control,.post-toc{display:none!important}}
+
+/* Instant updates: bookmark rows + disabled/pending affordance */
+.bookmark-row{position:relative}
+.bookmark-remove{margin:6px 4px 0}
+button:disabled{opacity:.55;cursor:not-allowed}
+button[aria-busy="true"]{cursor:progress}

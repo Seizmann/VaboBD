@@ -20,7 +20,22 @@ import {
   type NotificationItem,
   type Post,
 } from "@/lib/api";
-import { Avatar, PostList } from "./ui";
+import { Avatar, PostList, PostRow } from "./ui";
+import {
+  editCommentBody,
+  insertComment,
+  markCommentDeleted,
+  mergeById,
+  removeComment,
+  replaceComment,
+  toggleCount,
+} from "@/lib/optimistic";
+import {
+  COMMENT_COUNT_EVENT,
+  dispatchCommentCount,
+  dispatchUnread,
+  type CommentCountDetail,
+} from "@/lib/sync";
 
 function useMe(): Me | null | undefined {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -150,6 +165,20 @@ export function PostEngagement({
     comment_count: initialCommentCount,
   });
   const [error, setError] = useState("");
+  const [pending, setPending] = useState<"like" | "bookmark" | null>(null);
+
+  // The comments section owns the live count after posting/deleting;
+  // keep the action bar in sync without a refetch.
+  useEffect(() => {
+    const onCount = (e: Event) => {
+      const detail = (e as CustomEvent<CommentCountDetail>).detail;
+      if (detail?.slug === slug) {
+        setState((prev) => ({ ...prev, comment_count: detail.count }));
+      }
+    };
+    window.addEventListener(COMMENT_COUNT_EVENT, onCount);
+    return () => window.removeEventListener(COMMENT_COUNT_EVENT, onCount);
+  }, [slug]);
 
   useEffect(() => {
     let alive = true;
@@ -162,14 +191,17 @@ export function PostEngagement({
   }, [slug]);
 
   async function toggle(kind: "like" | "bookmark") {
+    if (pending) return; // one in flight: a second tap must not race rollback
     const active = kind === "like" ? state.liked : state.bookmarked;
     const prev = state;
     // Optimistic update, rolled back on failure.
+    setPending(kind);
     setState((s) => ({
       ...s,
       liked: kind === "like" ? !s.liked : s.liked,
       bookmarked: kind === "bookmark" ? !s.bookmarked : s.bookmarked,
-      like_count: kind === "like" ? s.like_count + (active ? -1 : 1) : s.like_count,
+      like_count:
+        kind === "like" ? toggleCount(s.liked, s.like_count).count : s.like_count,
     }));
     setError("");
     try {
@@ -190,6 +222,8 @@ export function PostEngagement({
         return;
       }
       setError(err instanceof Error ? err.message : "কিছু একটা ভুল হয়েছে।");
+    } finally {
+      setPending(null);
     }
   }
 
@@ -200,6 +234,8 @@ export function PostEngagement({
           type="button"
           className={`like-btn${state.liked ? " active" : ""}`}
           aria-pressed={state.liked}
+          aria-busy={pending === "like"}
+          disabled={pending !== null}
           onClick={() => toggle("like")}
         >
           {state.liked ? "♥" : "♡"} পছন্দ · {formatCount(state.like_count)}
@@ -211,6 +247,8 @@ export function PostEngagement({
           type="button"
           className={`like-btn${state.bookmarked ? " active" : ""}`}
           aria-pressed={state.bookmarked}
+          aria-busy={pending === "bookmark"}
+          disabled={pending !== null}
           onClick={() => toggle("bookmark")}
         >
           {state.bookmarked ? "সংরক্ষিত ✓" : "সংরক্ষণ করুন"}
@@ -222,11 +260,22 @@ export function PostEngagement({
   );
 }
 
-export function FollowButton({ username }: { username: string }) {
+export function FollowButton({
+  username,
+  initialCount = null,
+  onCountChange,
+}: {
+  username: string;
+  /** Server-rendered follower count, so the button never flashes empty. */
+  initialCount?: number | null;
+  /** Lets a parent (profile stats) mirror the optimistic count. */
+  onCountChange?: (count: number) => void;
+}) {
   const router = useRouter();
   const me = useMe();
   const [following, setFollowing] = useState<boolean | null>(null);
-  const [count, setCount] = useState<number | null>(null);
+  const [count, setCount] = useState<number | null>(initialCount);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -239,46 +288,124 @@ export function FollowButton({ username }: { username: string }) {
         if (!alive) return;
         setFollowing(d.profile.is_following);
         setCount(d.profile.follower_count);
+        onCountChange?.(d.profile.follower_count);
       })
-      .catch(() => {});
+      .catch(() => {
+        // Keep the server-rendered count; assume not following so the
+        // button stays usable and the API decides on click.
+        if (alive) setFollowing(false);
+      });
     return () => {
       alive = false;
     };
+    // onCountChange is a stable setState wrapper from the parent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username]);
 
   if (me && me.username === username) return null;
+
+  async function toggle() {
+    if (pending || following === null) return;
+    if (!me) {
+      router.push("/login");
+      return;
+    }
+    const prevFollowing = following;
+    const prevCount = count;
+    // Optimistic: label, button count and profile stats move together.
+    const next = toggleCount(prevFollowing, prevCount ?? 0);
+    setPending(true);
+    setFollowing(next.active);
+    if (prevCount !== null) {
+      setCount(next.count);
+      onCountChange?.(next.count);
+    }
+    setError("");
+    try {
+      const data = await apiRequest<{ following: boolean; follower_count: number }>(
+        prevFollowing ? "DELETE" : "POST",
+        `/api/v1/users/${encodeURIComponent(username)}/follow`,
+      );
+      setFollowing(data.following);
+      setCount(data.follower_count);
+      onCountChange?.(data.follower_count);
+    } catch (err) {
+      setFollowing(prevFollowing);
+      setCount(prevCount);
+      if (prevCount !== null) onCountChange?.(prevCount);
+      if (err instanceof ApiError && err.code === "unauthorized") {
+        router.push("/login");
+        return;
+      }
+      setError(err instanceof Error ? err.message : "কিছু একটা ভুল হয়েছে।");
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <span className="follow-wrap">
       <button
         type="button"
         className={`like-btn${following ? " active" : ""}`}
         aria-pressed={!!following}
-        onClick={async () => {
-          if (!me) {
-            router.push("/login");
-            return;
-          }
-          const prev = following;
-          setFollowing(!prev);
-          setError("");
-          try {
-            const data = await apiRequest<{ following: boolean; follower_count: number }>(
-              prev ? "DELETE" : "POST",
-              `/api/v1/users/${encodeURIComponent(username)}/follow`,
-            );
-            setFollowing(data.following);
-            setCount(data.follower_count);
-          } catch (err) {
-            setFollowing(prev);
-            setError(err instanceof Error ? err.message : "কিছু একটা ভুল হয়েছে।");
-          }
-        }}
+        aria-busy={pending || following === null}
+        disabled={pending || following === null}
+        onClick={() => void toggle()}
       >
-        {following ? "Following ✓" : "Follow করুন"}
+        {following === null
+          ? "অপেক্ষা করুন…"
+          : following
+            ? "Following ✓"
+            : "Follow করুন"}
         {count !== null ? ` · ${formatCount(count)}` : ""}
       </button>
-      {error ? <span className="eng-note">{error}</span> : null}
+      {error ? <span className="eng-note" role="alert">{error}</span> : null}
     </span>
+  );
+}
+
+/**
+ * Profile stats + follow button as one client island, so following from
+ * the profile raises the Follower stat instantly (it used to stay at the
+ * server-rendered number until a full reload).
+ */
+export function ProfileStats({
+  username,
+  postCount,
+  followerCount,
+  followingCount,
+}: {
+  username: string;
+  postCount: number;
+  followerCount: number;
+  followingCount: number;
+}) {
+  const [followers, setFollowers] = useState(followerCount);
+  return (
+    <>
+      <div className="profile-stats">
+        <div>
+          <b>{formatCount(postCount)}</b>
+          <span>পোস্ট</span>
+        </div>
+        <div>
+          <b>{formatCount(followers)}</b>
+          <span>Follower</span>
+        </div>
+        <div>
+          <b>{formatCount(followingCount)}</b>
+          <span>Following</span>
+        </div>
+      </div>
+      <div className="profile-follow">
+        <FollowButton
+          username={username}
+          initialCount={followerCount}
+          onCountChange={setFollowers}
+        />
+      </div>
+    </>
   );
 }
 
@@ -289,14 +416,20 @@ function CommentForm({
   parentId,
   placeholder,
   submitLabel,
-  onDone,
+  me,
+  onInsert,
+  onReplace,
+  onRemove,
   onCancel,
 }: {
   slug: string;
   parentId?: string;
   placeholder: string;
   submitLabel: string;
-  onDone: (c: CommentItem) => void;
+  me: Me;
+  onInsert: (c: CommentItem) => void;
+  onReplace: (tempId: string, c: CommentItem) => void;
+  onRemove: (tempId: string) => void;
   onCancel?: () => void;
 }) {
   const [body, setBody] = useState("");
@@ -307,8 +440,31 @@ function CommentForm({
       className="comment-form"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (busy || !body.trim()) return;
         setBusy(true);
         setError("");
+        // Optimistic: the comment is on screen before the request lands;
+        // it is swapped for the server version, or removed on failure
+        // (the typed text stays in the box for a retry).
+        const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const now = new Date().toISOString();
+        onInsert({
+          id: tempId,
+          post_id: "",
+          parent_id: parentId ?? null,
+          body: body.trim(),
+          status: "visible",
+          author: {
+            username: me.username,
+            display_name: me.display_name,
+            avatar_media_id: me.avatar_media_id,
+            avatar_url: me.avatar_url,
+          },
+          edited: false,
+          created_at: now,
+          updated_at: now,
+          replies: [],
+        });
         try {
           const data = await apiRequest<{ comment: CommentItem }>(
             "POST",
@@ -316,8 +472,10 @@ function CommentForm({
             parentId ? { body, parent_id: parentId } : { body },
           );
           setBody("");
-          onDone(data.comment);
+          onReplace(tempId, data.comment);
+          onCancel?.();
         } catch (err) {
+          onRemove(tempId);
           setError(err instanceof Error ? err.message : "মন্তব্য পাঠানো যায়নি।");
         } finally {
           setBusy(false);
@@ -335,7 +493,7 @@ function CommentForm({
       {error ? <p className="form-error">{error}</p> : null}
       <div className="eng-row">
         <button type="submit" className="like-btn" disabled={busy || !body.trim()}>
-          {submitLabel}
+          {busy ? "পাঠানো হচ্ছে…" : submitLabel}
         </button>
         {onCancel ? (
           <button type="button" className="report-link" onClick={onCancel}>
@@ -352,19 +510,26 @@ function CommentView({
   slug,
   me,
   isReply,
-  onReply,
-  onChanged,
+  onInsert,
+  onReplace,
+  onRemove,
+  onEdit,
+  onDelete,
 }: {
   comment: CommentItem;
   slug: string;
   me: Me | null | undefined;
   isReply: boolean;
-  onReply: (c: CommentItem) => void;
-  onChanged: () => void;
+  onInsert: (c: CommentItem) => void;
+  onReplace: (tempId: string, c: CommentItem) => void;
+  onRemove: (tempId: string) => void;
+  onEdit: (id: string, body: string) => void;
+  onDelete: (id: string) => void;
 }) {
   const [replying, setReplying] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.body);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const own = !!me && me.username === comment.author.username;
   const deleted = comment.status === "deleted";
@@ -388,13 +553,19 @@ function CommentView({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (busy) return;
               setError("");
+              setBusy(true);
+              const prevBody = comment.body;
+              onEdit(comment.id, draft); // optimistic, rolled back below
               try {
                 await apiRequest("PATCH", `/api/v1/comments/${comment.id}`, { body: draft });
                 setEditing(false);
-                onChanged();
               } catch (err) {
+                onEdit(comment.id, prevBody);
                 setError(err instanceof Error ? err.message : "সম্পাদনা করা যায়নি।");
+              } finally {
+                setBusy(false);
               }
             }}
           >
@@ -408,8 +579,8 @@ function CommentView({
             />
             {error ? <p className="form-error">{error}</p> : null}
             <div className="eng-row">
-              <button type="submit" className="like-btn">
-                সেভ করুন
+              <button type="submit" className="like-btn" disabled={busy || !draft.trim()}>
+                {busy ? "সেভ হচ্ছে…" : "সেভ করুন"}
               </button>
               <button type="button" className="report-link" onClick={() => setEditing(false)}>
                 বাতিল
@@ -434,17 +605,22 @@ function CommentView({
                 <button
                   type="button"
                   className="reply-link"
+                  disabled={busy}
                   onClick={async () => {
-                    if (!window.confirm("মন্তব্যটি মুছে ফেলবেন?")) return;
+                    if (busy || !window.confirm("মন্তব্যটি মুছে ফেলবেন?")) return;
+                    setBusy(true);
+                    setError("");
                     try {
                       await apiRequest("DELETE", `/api/v1/comments/${comment.id}`);
-                      onChanged();
+                      onDelete(comment.id);
                     } catch (err) {
                       setError(err instanceof Error ? err.message : "মোছা যায়নি।");
+                    } finally {
+                      setBusy(false);
                     }
                   }}
                 >
-                  মুছুন
+                  {busy ? "মুছছে…" : "মুছুন"}
                 </button>
               </>
             ) : me ? (
@@ -453,16 +629,16 @@ function CommentView({
           </div>
         ) : null}
         {error && !editing ? <p className="form-error">{error}</p> : null}
-        {replying ? (
+        {replying && me ? (
           <CommentForm
             slug={slug}
             parentId={comment.id}
             placeholder="Reply লিখুন..."
             submitLabel="Reply পাঠান"
-            onDone={(c) => {
-              setReplying(false);
-              onReply(c);
-            }}
+            me={me}
+            onInsert={onInsert}
+            onReplace={onReplace}
+            onRemove={onRemove}
             onCancel={() => setReplying(false)}
           />
         ) : null}
@@ -473,8 +649,11 @@ function CommentView({
             slug={slug}
             me={me}
             isReply
-            onReply={onReply}
-            onChanged={onChanged}
+            onInsert={onInsert}
+            onReplace={onReplace}
+            onRemove={onRemove}
+            onEdit={onEdit}
+            onDelete={onDelete}
           />
         ))}
       </div>
@@ -489,9 +668,11 @@ export function Comments({ slug }: { slug: string }) {
   const [cursor, setCursor] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(
     async (cur = "") => {
+      if (cur) setLoadingMore(true);
       try {
         const data = await apiRequest<{
           comments: CommentItem[];
@@ -501,13 +682,18 @@ export function Comments({ slug }: { slug: string }) {
           "GET",
           `/api/v1/posts/${encodeURIComponent(slug)}/comments${cur ? `?cursor=${encodeURIComponent(cur)}` : ""}`,
         );
-        setComments((prev) => (cur ? [...prev, ...data.comments] : data.comments));
+        setComments((prev) =>
+          cur ? mergeById(prev, data.comments) : data.comments,
+        );
         setCursor(data.next_cursor);
         setCount(data.comment_count);
+        dispatchCommentCount(slug, data.comment_count);
+        setError("");
       } catch {
         setError("মন্তব্য লোড করা যায়নি।");
       } finally {
         setLoaded(true);
+        setLoadingMore(false);
       }
     },
     [slug],
@@ -518,6 +704,31 @@ export function Comments({ slug }: { slug: string }) {
       await load();
     })();
   }, [load]);
+
+  // Local mutations keep list + count + action bar in sync instantly;
+  // no full refetch (which also used to reset pagination).
+  const bumpCount = (delta: number) =>
+    setCount((prev) => {
+      const next = Math.max(0, prev + delta);
+      dispatchCommentCount(slug, next);
+      return next;
+    });
+  const handleInsert = (c: CommentItem) => {
+    setComments((prev) => insertComment(prev, c));
+    bumpCount(1);
+  };
+  const handleReplace = (tempId: string, c: CommentItem) =>
+    setComments((prev) => replaceComment(prev, tempId, c));
+  const handleRemove = (tempId: string) => {
+    setComments((prev) => removeComment(prev, tempId));
+    bumpCount(-1);
+  };
+  const handleEdit = (id: string, body: string) =>
+    setComments((prev) => editCommentBody(prev, id, body));
+  const handleDelete = (id: string) => {
+    setComments((prev) => markCommentDeleted(prev, id));
+    bumpCount(-1);
+  };
 
   return (
     <section id="comments" className="comments-section" aria-label="মন্তব্য">
@@ -533,10 +744,20 @@ export function Comments({ slug }: { slug: string }) {
           slug={slug}
           placeholder="আপনার মন্তব্য লিখুন..."
           submitLabel="মন্তব্য পাঠান"
-          onDone={() => load()}
+          me={me}
+          onInsert={handleInsert}
+          onReplace={handleReplace}
+          onRemove={handleRemove}
         />
       ) : null}
-      {error ? <p className="form-error">{error}</p> : null}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}{" "}
+          <button type="button" className="report-link" onClick={() => void load()}>
+            আবার চেষ্টা করুন
+          </button>
+        </p>
+      ) : null}
       {loaded && comments.length === 0 && !error ? (
         <p className="eng-note">এখনো কোনো মন্তব্য নেই। প্রথম মন্তব্যটি আপনার হোক।</p>
       ) : null}
@@ -548,14 +769,23 @@ export function Comments({ slug }: { slug: string }) {
             slug={slug}
             me={me}
             isReply={false}
-            onReply={() => load()}
-            onChanged={() => load()}
+            onInsert={handleInsert}
+            onReplace={handleReplace}
+            onRemove={handleRemove}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
           />
         ))}
       </div>
       {cursor ? (
-        <button type="button" className="like-btn" onClick={() => load(cursor)}>
-          আরও মন্তব্য
+        <button
+          type="button"
+          className="like-btn"
+          disabled={loadingMore}
+          aria-busy={loadingMore}
+          onClick={() => void load(cursor)}
+        >
+          {loadingMore ? "লোড হচ্ছে…" : "আরও মন্তব্য"}
         </button>
       ) : null}
     </section>
@@ -570,8 +800,11 @@ export function NotificationsList() {
   const [cursor, setCursor] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async (cur = "") => {
+    if (cur) setLoadingMore(true);
     if (!cur && !(await fetchMe())) {
       router.push("/login?next=/notifications");
       return;
@@ -581,8 +814,11 @@ export function NotificationsList() {
         "GET",
         `/api/v1/me/notifications${cur ? `?cursor=${encodeURIComponent(cur)}` : ""}`,
       );
-      setItems((prev) => (cur ? [...prev, ...data.notifications] : data.notifications));
+      setItems((prev) =>
+        cur ? mergeById(prev, data.notifications) : data.notifications,
+      );
       setCursor(data.next_cursor);
+      setError("");
     } catch (err) {
       if (err instanceof ApiError && err.code === "unauthorized") {
         router.push("/login?next=/notifications");
@@ -591,6 +827,7 @@ export function NotificationsList() {
       setError("Notification লোড করা যায়নি।");
     } finally {
       setLoaded(true);
+      setLoadingMore(false);
     }
   }, [router]);
 
@@ -601,25 +838,52 @@ export function NotificationsList() {
   }, [load]);
 
   async function markRead(ids?: string[]) {
+    if (busy) return;
+    const prevItems = items;
+    const markedUnread = items.filter(
+      (n) => !n.read_at && (!ids || ids.includes(n.id)),
+    ).length;
+    if (markedUnread === 0 && ids) return;
+    // Optimistic: rows lose their unread mark and the header bell
+    // drops immediately; both roll back if the request fails.
+    const now = new Date().toISOString();
+    setBusy(true);
+    setItems((prev) =>
+      prev.map((n) => (!ids || ids.includes(n.id) ? { ...n, read_at: n.read_at ?? now } : n)),
+    );
+    dispatchUnread(ids ? { delta: -markedUnread } : { count: 0 });
     try {
       await apiRequest("POST", "/api/v1/me/notifications/read", ids ? { ids } : { all: true });
-      const now = new Date().toISOString();
-      setItems((prev) =>
-        prev.map((n) => (!ids || ids.includes(n.id) ? { ...n, read_at: n.read_at ?? now } : n)),
-      );
     } catch {
+      setItems(prevItems);
+      dispatchUnread({ delta: markedUnread });
       setError("পড়া হয়েছে বলে চিহ্নিত করা যায়নি।");
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <div>
       <div className="eng-row">
-        <button type="button" className="like-btn" onClick={() => markRead()}>
-          সব পড়া হয়েছে
+        <button
+          type="button"
+          className="like-btn"
+          disabled={busy || !items.some((n) => !n.read_at)}
+          aria-busy={busy}
+          onClick={() => void markRead()}
+        >
+          {busy ? "অপেক্ষা করুন…" : "সব পড়া হয়েছে"}
         </button>
       </div>
-      {error ? <p className="form-error">{error}</p> : null}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}{" "}
+          <button type="button" className="report-link" onClick={() => void load()}>
+            আবার চেষ্টা করুন
+          </button>
+        </p>
+      ) : null}
       {loaded && items.length === 0 && !error ? (
         <p className="eng-note">এখনো কোনো notification নেই।</p>
       ) : null}
@@ -646,8 +910,14 @@ export function NotificationsList() {
         })}
       </div>
       {cursor ? (
-        <button type="button" className="like-btn" onClick={() => load(cursor)}>
-          আরও দেখুন
+        <button
+          type="button"
+          className="like-btn"
+          disabled={loadingMore}
+          aria-busy={loadingMore}
+          onClick={() => void load(cursor)}
+        >
+          {loadingMore ? "লোড হচ্ছে…" : "আরও দেখুন"}
         </button>
       ) : null}
     </div>
@@ -659,15 +929,19 @@ export function BookmarksList() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchMe().then((me) => {
-      if (!me) {
-        router.push("/login?next=/bookmarks");
-        return;
-      }
-      return apiRequest<{ posts: Post[] }>("GET", "/api/v1/me/bookmarks");
-    })
+  const load = useCallback(() => {
+    setLoaded(false);
+    setError("");
+    fetchMe()
+      .then((me) => {
+        if (!me) {
+          router.push("/login?next=/bookmarks");
+          return null;
+        }
+        return apiRequest<{ posts: Post[] }>("GET", "/api/v1/me/bookmarks");
+      })
       // Same client-fetch featured-image resolution as LoadMore.
       .then(async (d) => {
         if (d) setPosts(await resolvePostImages(d.posts ?? []));
@@ -682,12 +956,69 @@ export function BookmarksList() {
       .finally(() => setLoaded(true));
   }, [router]);
 
-  if (error) return <p className="form-error">{error}</p>;
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function remove(post: Post) {
+    if (removing) return;
+    const prev = posts;
+    // Optimistic removal with rollback; no refetch needed.
+    setRemoving(post.id);
+    setPosts((list) => list.filter((p) => p.id !== post.id));
+    try {
+      await apiRequest(
+        "DELETE",
+        `/api/v1/posts/${encodeURIComponent(post.slug)}/bookmark`,
+      );
+    } catch (err) {
+      setPosts(prev);
+      setError(
+        err instanceof Error ? err.message : "সংরক্ষণ থেকে সরানো যায়নি।",
+      );
+    } finally {
+      setRemoving(null);
+    }
+  }
+
   if (!loaded) return <p className="eng-note">লোড হচ্ছে...</p>;
+  if (error && posts.length === 0) {
+    return (
+      <p className="form-error" role="alert">
+        {error}{" "}
+        <button type="button" className="report-link" onClick={load}>
+          আবার চেষ্টা করুন
+        </button>
+      </p>
+    );
+  }
+  if (posts.length === 0) {
+    return (
+      <PostList
+        items={posts}
+        emptyText="এখনো কোনো পোস্ট সংরক্ষণ করেননি। পোস্ট পড়ার সময় “সংরক্ষণ করুন” চাপুন।"
+      />
+    );
+  }
   return (
-    <PostList
-      items={posts}
-      emptyText="এখনো কোনো পোস্ট সংরক্ষণ করেননি। পোস্ট পড়ার সময় “সংরক্ষণ করুন” চাপুন।"
-    />
+    <div>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <div className="post-list">
+        {posts.map((post) => (
+          <div key={post.id} className="bookmark-row">
+            <PostRow post={post} />
+            <button
+              type="button"
+              className="report-link bookmark-remove"
+              disabled={removing !== null}
+              aria-busy={removing === post.id}
+              onClick={() => void remove(post)}
+            >
+              {removing === post.id ? "সরানো হচ্ছে…" : "সংরক্ষণ থেকে সরান"}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
