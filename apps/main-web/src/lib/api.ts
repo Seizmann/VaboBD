@@ -418,3 +418,24 @@ export function notificationText(n: NotificationItem): string {
       return "নতুন notification";
   }
 }
+
+/**
+ * Safe post-login redirect target. Accepts same-site paths and the OAuth
+ * authorize endpoint on the API host (GitHub-style MCP consent flow).
+ * Anything else returns null so login falls back to home — no open
+ * redirect.
+ */
+export function safeNext(raw: string | null): string | null {
+  if (!raw) return null;
+  if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
+  try {
+    const u = new URL(raw);
+    const api = new URL(API_BASE);
+    if (u.origin === api.origin && u.pathname === "/oauth/authorize") {
+      return u.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}

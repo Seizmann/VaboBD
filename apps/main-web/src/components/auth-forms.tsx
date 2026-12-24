@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { API_BASE, ApiError, apiPost, errorMessage } from "@/lib/api";
+import { API_BASE, ApiError, apiPost, errorMessage, safeNext } from "@/lib/api";
 
 function useSubmit() {
   const [error, setError] = useState("");
@@ -60,7 +60,14 @@ export function LoginForm() {
             }
             throw err;
           }
-          router.push("/");
+          const next = safeNext(params.get("next"));
+          if (next && next.startsWith("http")) {
+            // OAuth authorize lives on the API host: full navigation so
+            // the session cookie rides along to the consent redirect.
+            window.location.assign(next);
+            return;
+          }
+          router.push(next ?? "/");
           router.refresh();
         });
       }}
