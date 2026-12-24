@@ -14,7 +14,7 @@ describe("Blocks renderer", () => {
         ]}
       />,
     );
-    expect(html).toContain("<h2>শিরোনাম</h2>");
+    expect(html).toContain('<h2 id="section-1">শিরোনাম</h2>');
     expect(html).toContain("<p>লেখা</p>");
     expect(html).toContain("<li>এক</li>");
     expect(html).toContain("মনে রাখুন");
