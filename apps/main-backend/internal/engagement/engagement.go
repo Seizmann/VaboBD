@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -423,7 +424,14 @@ func (s *Service) createComment(c fiber.Ctx) error {
 		return internalErr(c)
 	}
 	if in.ParentID != nil {
+		// A reply notifies the parent commenter, and also the post
+		// author when they are a different person — otherwise the
+		// author never hears about discussion on their own post.
+		// notify() itself skips self-actions.
 		s.notify(ctx, parentAuthorID, p.ID, "reply", &postID, &id, nil)
+		if postAuthorID != parentAuthorID {
+			s.notify(ctx, postAuthorID, p.ID, "comment", &postID, &id, nil)
+		}
 	} else {
 		s.notify(ctx, postAuthorID, p.ID, "comment", &postID, &id, nil)
 	}
@@ -576,10 +584,17 @@ func (s *Service) likePost(c fiber.Ctx) error {
 	if tag.RowsAffected() > 0 && postAuthorID != p.ID {
 		// Dedupe: one unread like notification per actor+post.
 		var exists bool
-		_ = s.pool.QueryRow(ctx, `
+		if err := s.pool.QueryRow(ctx, `
 			select exists(select 1 from notifications where user_id=$1::uuid
 			  and type='like' and actor_id=$2::uuid and post_id=$3::uuid and read_at is null)`,
-			postAuthorID, p.ID, postID).Scan(&exists)
+			postAuthorID, p.ID, postID).Scan(&exists); err != nil {
+			// Fall through and notify: a duplicate is better than a
+			// silently lost notification.
+			slog.Default().Error("like notification dedupe check failed",
+				slog.String("recipient_id", postAuthorID),
+				slog.String("actor_id", p.ID),
+				slog.String("error", err.Error()))
+		}
 		if !exists {
 			s.notify(ctx, postAuthorID, p.ID, "like", &postID, nil, nil)
 		}

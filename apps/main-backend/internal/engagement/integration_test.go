@@ -481,3 +481,142 @@ func TestIntegrationProfileEdit(t *testing.T) {
 		t.Errorf("auth me = %d %v", status, body)
 	}
 }
+
+// Notification triggers (owner report 2026-12-24: comment/like/follow
+// produced no visible notification). Every trigger must create exactly
+// the right notification(s): comment -> post author; reply -> parent
+// commenter AND post author (deduped); like -> post author with
+// unread-dedupe but a fresh notification after read + re-like; follow
+// and re-follow -> followee; self-actions never notify. Unread count,
+// list, and mark-read must agree with the rows.
+func TestIntegrationNotificationTriggers(t *testing.T) {
+	pool, app := setup(t)
+	ctx := context.Background()
+	author, authorID, authorName := signupVerified(t, pool, app, "nauthor")
+	reader, readerID, _ := signupVerified(t, pool, app, "nreader")
+	third, thirdID, _ := signupVerified(t, pool, app, "nthird")
+	_, slug := publishedPost(t, pool, author, authorID, "Notification Post "+runSuffix)
+
+	count := func(userID, typ string) int {
+		t.Helper()
+		var n int
+		err := pool.QueryRow(ctx,
+			`select count(*) from notifications where user_id=$1::uuid and type=$2`,
+			userID, typ).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	unread := func(c *client) int {
+		t.Helper()
+		status, body := c.do("GET", "/api/v1/me/notifications/unread-count", "")
+		if status != 200 {
+			t.Fatalf("unread-count: %d %v", status, body)
+		}
+		return int(body["unread_count"].(float64))
+	}
+	comment := func(c *client, body, parentID string) string {
+		t.Helper()
+		payload := fmt.Sprintf(`{"body":%q}`, body)
+		if parentID != "" {
+			payload = fmt.Sprintf(`{"body":%q,"parent_id":%q}`, body, parentID)
+		}
+		status, resp := c.do("POST", "/api/v1/posts/"+slug+"/comments", payload)
+		if status != 201 {
+			t.Fatalf("comment %q: %d %v", body, status, resp)
+		}
+		return resp["comment"].(map[string]any)["id"].(string)
+	}
+
+	// Top-level comment -> post author only.
+	commentID := comment(reader, "প্রথম মন্তব্য", "")
+	if count(authorID, "comment") != 1 || count(readerID, "comment") != 0 {
+		t.Fatalf("comment notify: author=%d reader=%d",
+			count(authorID, "comment"), count(readerID, "comment"))
+	}
+	// Reply by a third user -> parent commenter AND post author.
+	comment(third, "reply from third", commentID)
+	if count(readerID, "reply") != 1 || count(authorID, "comment") != 2 {
+		t.Fatalf("reply notify: reader reply=%d author comment=%d",
+			count(readerID, "reply"), count(authorID, "comment"))
+	}
+	// Author replies on own post -> parent commenter only, no self-notify.
+	comment(author, "author reply", commentID)
+	if count(readerID, "reply") != 2 || count(authorID, "comment") != 2 ||
+		count(authorID, "reply") != 0 {
+		t.Fatalf("author reply notify: reader=%d author comment=%d author reply=%d",
+			count(readerID, "reply"), count(authorID, "comment"), count(authorID, "reply"))
+	}
+	// Replying to your own comment: no self-notification, but the post
+	// author still hears about the new comment.
+	comment(reader, "self reply", commentID)
+	if count(readerID, "reply") != 2 || count(authorID, "comment") != 3 {
+		t.Fatalf("self reply notify: reader=%d author=%d",
+			count(readerID, "reply"), count(authorID, "comment"))
+	}
+	// Author commenting on own post: nobody is notified.
+	comment(author, "own post comment", "")
+	if count(authorID, "comment") != 3 {
+		t.Fatalf("own comment notify: author=%d", count(authorID, "comment"))
+	}
+	if unread(author) != 3 || unread(reader) != 2 || unread(third) != 0 {
+		t.Fatalf("unread: author=%d reader=%d third=%d",
+			unread(author), unread(reader), unread(third))
+	}
+
+	// Like -> author; unlike + re-like while unread stays deduped to one.
+	third.do("POST", "/api/v1/posts/"+slug+"/like", "")
+	third.do("DELETE", "/api/v1/posts/"+slug+"/like", "")
+	third.do("POST", "/api/v1/posts/"+slug+"/like", "")
+	if count(authorID, "like") != 1 {
+		t.Fatalf("like dedupe: author like=%d", count(authorID, "like"))
+	}
+	// Self-like never notifies.
+	author.do("POST", "/api/v1/posts/"+slug+"/like", "")
+	if count(authorID, "like") != 1 {
+		t.Fatalf("self like notify: author like=%d", count(authorID, "like"))
+	}
+	// After the author reads everything, unlike + re-like notifies again.
+	if status, body := author.do("POST", "/api/v1/me/notifications/read", `{"all":true}`); status != 200 {
+		t.Fatalf("mark all read: %d %v", status, body)
+	}
+	if unread(author) != 0 {
+		t.Fatalf("unread after mark-all: %d", unread(author))
+	}
+	third.do("DELETE", "/api/v1/posts/"+slug+"/like", "")
+	third.do("POST", "/api/v1/posts/"+slug+"/like", "")
+	if count(authorID, "like") != 2 || unread(author) != 1 {
+		t.Fatalf("re-like after read: like=%d unread=%d",
+			count(authorID, "like"), unread(author))
+	}
+
+	// Follow and re-follow both notify the followee.
+	third.do("POST", "/api/v1/users/"+authorName+"/follow", "")
+	third.do("DELETE", "/api/v1/users/"+authorName+"/follow", "")
+	third.do("POST", "/api/v1/users/"+authorName+"/follow", "")
+	if count(authorID, "follow") != 2 {
+		t.Fatalf("follow notify: author follow=%d", count(authorID, "follow"))
+	}
+	_ = thirdID
+
+	// List endpoint agrees: newest first, actor + post slug present,
+	// mark-read by id drops the unread count.
+	status, body := author.do("GET", "/api/v1/me/notifications", "")
+	if status != 200 {
+		t.Fatalf("list: %d %v", status, body)
+	}
+	items := body["notifications"].([]any)
+	if len(items) != 7 { // 3 comment + 2 like + 2 follow
+		t.Fatalf("list len = %d (%v)", len(items), items)
+	}
+	first := items[0].(map[string]any)
+	if first["type"] != "follow" || first["actor"] == nil {
+		t.Fatalf("newest notification: %v", first)
+	}
+	status, body = author.do("POST", "/api/v1/me/notifications/read",
+		fmt.Sprintf(`{"ids":[%q]}`, first["id"].(string)))
+	if status != 200 || unread(author) != 2 { // 1 like + 1 follow remain
+		t.Fatalf("mark one read: %d %v unread=%d", status, body, unread(author))
+	}
+}
