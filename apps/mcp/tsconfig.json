@@ -1,0 +1,1 @@
+{"compilerOptions":{"types":["node"],"module":"NodeNext","moduleResolution":"NodeNext"},"extends":"../../packages/config/tsconfig.base.json","include":["src"]}
