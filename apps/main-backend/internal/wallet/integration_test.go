@@ -106,7 +106,14 @@ func setup(t *testing.T) (*pgxpool.Pool, *fiber.App, *Service) {
 		AuthEncryptionKey: []byte(strings.Repeat("0123456789abcdef", 2)),
 	}
 	authSvc := auth.NewService(cfg, pool)
-	svc := NewService(pool, authSvc, cfg.AuthEncryptionKey)
+	// Runtime-generated payout key (step 17): payout methods are stored
+	// encrypted; no secret literals in the repo.
+	payoutKey := make([]byte, 32)
+	if _, err := rand.Read(payoutKey); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(pool, authSvc, cfg.AuthEncryptionKey).
+		WithPayoutEncryptionKey(payoutKey)
 	app := fiber.New()
 	authSvc.Register(app)
 	svc.Register(app)
