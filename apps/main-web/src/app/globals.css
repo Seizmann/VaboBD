@@ -85,6 +85,19 @@ main.column { padding-bottom: 40px; }
   background: var(--green); display: flex; align-items: center; justify-content: center;
 }
 .search-hint { color: var(--muted); font-size: 14px; margin: 14px 4px 0; }
+.search-wrap { position: relative; }
+.search-suggest {
+  position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 40;
+  background: #fff; border-radius: 18px; box-shadow: var(--shadow);
+  list-style: none; margin: 0; padding: 8px; overflow: hidden;
+}
+.search-suggest a {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: 12px; color: var(--ink); text-decoration: none;
+  font-size: 15px;
+}
+.search-suggest a.active { background: var(--cream); }
+.search-suggest small { color: var(--muted); flex: none; }
 
 /* ---------- Sections ---------- */
 .section { margin-top: 34px; }

@@ -7,9 +7,11 @@ import { PostRow } from "./ui";
 export function LoadMore({
   initialCursor,
   query,
+  endpoint = "/api/v1/posts",
 }: {
   initialCursor: string | null;
   query: Record<string, string>;
+  endpoint?: string;
 }) {
   const [extra, setExtra] = useState<Post[]>([]);
   const [cursor, setCursor] = useState(initialCursor);
@@ -39,7 +41,7 @@ export function LoadMore({
             setFailed(false);
             try {
               const q = new URLSearchParams({ ...query, cursor, limit: "10" });
-              const res = await fetch(`${API_BASE}/api/v1/posts?${q}`);
+              const res = await fetch(`${API_BASE}${endpoint}?${q}`);
               if (!res.ok) throw new Error(String(res.status));
               const data = (await res.json()) as {
                 posts: Post[];

@@ -108,6 +108,24 @@ export async function fetchPosts(params: {
   return { posts: await withImages(data.posts ?? []), next_cursor: data.next_cursor ?? null };
 }
 
+export interface SearchPage extends PostPage {
+  total: number;
+  query: string;
+}
+
+export async function fetchSearch(q: string, cursor?: string): Promise<SearchPage> {
+  const params = new URLSearchParams({ q, limit: "20" });
+  if (cursor) params.set("cursor", cursor);
+  const data = await getJSON<SearchPage>(`/api/v1/search?${params}`);
+  if (!data) return { posts: [], next_cursor: null, total: 0, query: q };
+  return {
+    posts: await withImages(data.posts ?? []),
+    next_cursor: data.next_cursor ?? null,
+    total: data.total ?? 0,
+    query: data.query ?? q,
+  };
+}
+
 export async function fetchCategories(): Promise<Category[]> {
   const data = await getJSON<{ categories: Category[] }>("/api/v1/categories");
   return data?.categories ?? [];

@@ -1,4 +1,6 @@
 import Link from "next/link";
+
+export { SearchBox } from "./search-box";
 import {
   formatCount,
   formatDate,
@@ -78,34 +80,6 @@ export function TrainerCta() {
   );
 }
 
-export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
-  return (
-    <form className="search-box" action="/search" method="get" role="search">
-      <input
-        type="search"
-        name="q"
-        defaultValue={defaultValue}
-        placeholder="খুঁজুন..."
-        aria-label="খুঁজুন"
-      />
-      <button type="submit" aria-label="খুঁজুন">
-        <svg
-          width="21"
-          height="21"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <circle cx="10.5" cy="10.5" r="6.5" />
-          <path d="M15.8 15.8 21 21" />
-        </svg>
-      </button>
-    </form>
-  );
-}
 
 export function Section({
   title,
