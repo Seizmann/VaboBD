@@ -14,8 +14,21 @@ related posts, old-slug 301), `/category/<slug>`, `/tag/<slug>`,
 (honest placeholder until step 11 search; category/tag browsing),
 auth: `/login`, `/register`, `/verify-email`, `/forgot-password`,
 `/reset-password`, `/auth/google/complete`; `/write` editor and
-`/my-posts` (step 8, below); legal stubs (step 16); `/sitemap.xml`,
-`/robots.txt`, `/feed.xml`.
+`/my-posts` (step 8, below); legal pages (step 16); `/sitemap.xml`
+(index, below), `/robots.txt`, `/feed.xml`.
+
+## Sitemaps
+
+`/sitemap.xml` is a sitemap index. Each content kind gets its own
+paginated dynamic sitemap under `/sitemaps/`: `pages.xml` (home,
+categories index, legal/info pages), `posts-<n>.xml`,
+`authors-<n>.xml` (profile URLs, authors with a published post),
+`tags-<n>.xml` and `categories-<n>.xml` — 1,000 URLs per file,
+newest first, with `lastmod`. Data comes from the backend
+`GET /api/v1/sitemap/:kind` inventory API (complete list, not the
+50-capped UI lists), revalidated hourly; when the API is down the
+sitemaps still serve with the static pages. `robots.txt` points at
+the index.
 
 ## Editor (step 8)
 

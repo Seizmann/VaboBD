@@ -117,6 +117,7 @@ posts. Featuring is admin-only. Non-owner access to a draft is `404`.
 | GET | `/api/v1/categories` | Active categories in display order with published `post_count`. |
 | GET | `/api/v1/tags?limit=` | Popular tags by published post count. |
 | GET | `/api/v1/posts?sort=recent\|hot\|featured&category=&tag=&author=&cursor=&limit=` | Published only, cursor pagination, limit 1–50 (default 20), no `block_json` in list items. |
+| GET | `/api/v1/sitemap/:kind?limit=&offset=` | Sitemap inventory: kind = `posts`\|`authors`\|`tags`\|`categories`. Complete paginated `{slug, updated_at}` list (authors: slug = username, only authors with a published post) plus `total`; limit 1–5000 (default 1000). Feeds the web per-kind sitemaps. |
 | GET | `/api/v1/posts/:slug` | Published post with `block_json`; old slug → `301` to current slug. |
 | POST | `/api/v1/posts` | Auth + verified email. Creates a **draft**. `{title, category_slug, tags?, block_json, excerpt?, featured_media_id?, slug?}`. |
 | GET | `/api/v1/me/posts?status=` | Own posts, all statuses. |

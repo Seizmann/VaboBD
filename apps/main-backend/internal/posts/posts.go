@@ -36,6 +36,7 @@ func (s *Service) Register(app *fiber.App) {
 	g.Get("/tags", s.listTags)
 	g.Get("/posts", s.listPosts)
 	g.Get("/posts/:slug", s.getPostBySlug)
+	g.Get("/sitemap/:kind", s.sitemapEntries)
 
 	g.Post("/posts", s.auth.RequireAuth, s.createPost)
 	g.Get("/me/posts", s.auth.RequireAuth, s.myPosts)
