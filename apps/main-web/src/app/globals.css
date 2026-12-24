@@ -562,7 +562,8 @@ details.block-details summary{font-weight:700;cursor:pointer}
 .author-card .like-btn{margin-top:4px;color:var(--green);border-color:transparent}
 .author-card .like-btn.active{background:var(--gold);color:#1b1814;border-color:var(--gold)}
 .profile-follow{margin-top:18px}
-.bell{position:relative}
+.bell{position:relative;display:inline-flex;align-items:center}
+.bell-icon{display:block}
 .bell-badge{background:#b3261e;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;margin-left:5px;vertical-align:super}
 .notification-list{display:grid;gap:12px;margin-top:18px}
 .notification{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:16px 18px;font-size:15px;line-height:1.7}
