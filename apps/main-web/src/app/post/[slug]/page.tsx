@@ -76,7 +76,7 @@ export default async function PostPage({ params }: Props) {
         ) : null}
         <h1 className="post-title">{post.title}</h1>
         <div className="post-meta">
-          <Avatar name={post.author.display_name} />
+          <Avatar name={post.author.display_name} src={post.author.avatar_url} mediaId={post.author.avatar_media_id} username={post.author.username} />
           <div>
             <div className="meta-text">
               <Link href={`/@${post.author.username}`} style={{ fontWeight: 700 }}>
@@ -118,7 +118,7 @@ export default async function PostPage({ params }: Props) {
         />
 
         <div className="author-card">
-          <Avatar name={post.author.display_name} size={56} />
+          <Avatar name={post.author.display_name} size={56} src={post.author.avatar_url} mediaId={post.author.avatar_media_id} username={post.author.username} />
           <div>
             <Link href={`/@${post.author.username}`}>{post.author.display_name}</Link>
             <p>
