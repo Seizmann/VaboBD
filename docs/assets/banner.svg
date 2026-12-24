@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="VaboBD — Bangla community blogging platform">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a3d2c">
+        <animate attributeName="stop-color" values="#0a3d2c;#0e5a40;#0a3d2c" dur="8s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="0.55" stop-color="#0e5a40">
+        <animate attributeName="stop-color" values="#0e5a40;#0a3d2c;#0e5a40" dur="8s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="1" stop-color="#123f2e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b08d4c"/>
+      <stop offset="0.5" stop-color="#e3c98f">
+        <animate attributeName="offset" values="0.2;0.8;0.2" dur="5s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="1" stop-color="#b08d4c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="300" rx="24" fill="url(#bg)"/>
+  <circle cx="1060" cy="40" r="150" fill="#b08d4c" opacity="0.14">
+    <animate attributeName="cy" values="40;70;40" dur="9s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="90" cy="280" r="120" fill="#f7f1e3" opacity="0.08">
+    <animate attributeName="cy" values="280;250;280" dur="11s" repeatCount="indefinite"/>
+  </circle>
+  <text x="600" y="128" text-anchor="middle" font-family="Georgia,'Noto Serif Bengali',serif" font-size="84" font-weight="700" fill="#f7f1e3">VaboBD<tspan fill="url(#gold)">.top</tspan></text>
+  <rect x="470" y="152" width="260" height="4" rx="2" fill="url(#gold)">
+    <animate attributeName="width" values="160;300;160" dur="6s" repeatCount="indefinite"/>
+    <animate attributeName="x" values="520;450;520" dur="6s" repeatCount="indefinite"/>
+  </rect>
+  <text x="600" y="202" text-anchor="middle" font-family="Verdana,Geneva,sans-serif" font-size="25" letter-spacing="3" fill="#e8dfc9">BANGLA COMMUNITY BLOGGING PLATFORM</text>
+  <text x="600" y="244" text-anchor="middle" font-family="Verdana,Geneva,sans-serif" font-size="19" fill="#cbbfa3">Write · Publish · Earn Vabna from valid views</text>
+</svg>
