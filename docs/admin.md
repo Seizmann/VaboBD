@@ -12,7 +12,9 @@ rewrites. Hash routing, no router dependency.
 - **Backend `ALLOWED_ORIGINS` must include `https://officia.vabobd.top`**
   (alongside `https://vabobd.top`) or every admin request fails CSRF/CORS.
 - Role `user` sees a denied screen. Moderators are read-only (dashboard,
-  moderation queue, users/applications/settings lists). All mutations —
+  moderation queue, users/applications/settings lists) with one
+  owner-decided exception (2026-12-24): granting/revoking the verified
+  badge, which both admins and moderators may do. All other mutations —
   role/status/trust/trainer badge, application approve/reject, settings,
   audit log, email outbox — are admin-only, enforced in Go.
 - **Mandatory TOTP** for moderator/admin (REQUIREMENT §13): staff without a
@@ -28,8 +30,10 @@ rewrites. Hash routing, no router dependency.
 Dashboard stats · moderation queue (pending posts approve/reject/hide/
 feature, reports resolve/dismiss, comment hide — existing `/moderation/*`
 endpoints) · users (search; role/status/trust/trainer-badge actions;
-self-demote and last-admin demotion are blocked server-side; suspend/ban
-revokes live sessions) · Trainer applications (approve with optional
+verified-badge grant/revoke for admin **and** moderator, idempotent,
+audit-logged, account holder notified — `POST`/`DELETE
+/api/v1/admin/users/:id/verified-badge`; self-demote and last-admin
+demotion are blocked server-side; suspend/ban revokes live sessions) · Trainer applications (approve with optional
 Founding flag, reject with reason; notifications sent) · settings (typed
 editor, type-checked against the stored JSON type server-side) · audit log ·
 email outbox (read-only; payload token/link/secret fields redacted
