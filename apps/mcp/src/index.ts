@@ -4,6 +4,7 @@
 // token the owner configures in the MCP client. No DB credentials here.
 import { timingSafeEqual } from "node:crypto";
 import express from "express";
+import rateLimit from "express-rate-limit";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Backend } from "./backend.js";
 import { createMcpServer } from "./server.js";
@@ -29,7 +30,9 @@ function authorized(req: express.Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-app.post("/mcp", async (req, res) => {
+const limiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false });
+
+app.post("/mcp", limiter, async (req, res) => {
   if (!bearerToken) {
     res.status(503).json({ error: "MCP_BEARER_TOKEN is not configured" });
     return;

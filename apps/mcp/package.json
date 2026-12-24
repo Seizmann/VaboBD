@@ -3,9 +3,10 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@vabobd/blocks": "workspace:*",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
     "zod": "^4.6.7"
   },
-  "description": "VaboBD MCP server (TypeScript, Manufact) \u2014 roadmap step 15",
+  "description": "VaboBD MCP server (TypeScript, Manufact) — roadmap step 15",
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^24.10.1",
