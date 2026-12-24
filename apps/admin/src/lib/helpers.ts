@@ -293,3 +293,28 @@ export const LEDGER_LABELS: Record<string, string> = {
   adjustment: "সমন্বয়",
   adjustment_reversal: "সমন্বয় বাতিল",
 };
+
+// --- Payouts (step 14) ---
+
+export const PAYOUT_METHOD_LABELS: Record<string, string> = {
+  bkash: "bKash",
+  nagad: "Nagad",
+  rocket: "Rocket",
+  bank: "Bank",
+};
+
+export const PAYOUT_STATUS_LABELS: Record<string, string> = {
+  pending: "অপেক্ষমাণ",
+  approved: "অনুমোদিত",
+  paid: "সম্পন্ন",
+  rejected: "প্রত্যাখ্যাত",
+  cancelled: "বাতিল",
+};
+
+export const PAYOUT_QUEUE_TABS = [
+  "pending",
+  "approved",
+  "paid",
+  "rejected",
+  "cancelled",
+] as const;

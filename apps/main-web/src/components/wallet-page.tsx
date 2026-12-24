@@ -1,12 +1,13 @@
 "use client";
 
-// /wallet (roadmap step 13): balance, hold, lifetime, rate, payout
-// progress, ledger, and daily earning. Login-required; non-Trainers see
+// /wallet (roadmap steps 13-14): balance, hold, lifetime, rate, payout
+// progress + payout section, ledger, and daily earning. Login-required; non-Trainers see
 // how earning works instead of empty numbers only.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiRequest, formatCount, formatDate } from "@/lib/api";
+import { PayoutSection } from "@/components/payout-section";
 import {
   EARNING_STATUS_LABELS,
   LEDGER_LABELS,
@@ -36,6 +37,9 @@ type State =
 export function WalletPage() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
+
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   useEffect(() => {
     let alive = true;
@@ -76,7 +80,7 @@ export function WalletPage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   if (state.kind === "loading") {
     return <p className="eng-note">লোড হচ্ছে…</p>;
@@ -195,10 +199,9 @@ export function WalletPage() {
         >
           <div style={{ width: `${mobileProgress}%` }} />
         </div>
-        <p className="eng-note">
-          Payout চালু হচ্ছে শীঘ্রই; ততদিন ভাবনা জমতে থাকবে।
-        </p>
       </section>
+
+      <PayoutSection wallet={wallet} onBalanceChanged={reload} />
 
       <section className="wallet-section">
         <h2 className="comments-title">দৈনিক আয়</h2>

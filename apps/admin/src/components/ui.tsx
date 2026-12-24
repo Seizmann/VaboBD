@@ -34,6 +34,7 @@ export function statusTone(status: string | undefined): "green" | "gold" | "red"
     case "active":
     case "published":
     case "approved":
+    case "paid":
     case "resolved":
     case "sent":
       return "green";
@@ -45,6 +46,7 @@ export function statusTone(status: string | undefined): "green" | "gold" | "red"
     case "suspended":
       return "gold";
     case "banned":
+    case "cancelled":
     case "rejected":
     case "failed":
     case "deleted":

@@ -209,6 +209,17 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_report: "Report-এর তথ্য ঠিকমতো দিন।",
   cannot_follow_self: "নিজেকে follow করা যায় না।",
   forbidden: "এই কাজের অনুমতি নেই।",
+  invalid_input: "তথ্যগুলো ঠিকমতো দিন।",
+  invalid_method_type: "Payout মাধ্যম বেছে নিন (bKash/Nagad/Rocket/Bank)।",
+  invalid_account_number: "Account/mobile নম্বরটি ঠিক নয়।",
+  invalid_method: "Payout মাধ্যমটি পাওয়া যায়নি।",
+  below_minimum: "পরিমাণ সর্বনিম্ন payout-এর চেয়ে কম।",
+  insufficient_balance: "Withdrawable balance-এর চেয়ে বেশি তোলা যাবে না।",
+  payout_open_exists: "আপনার একটি payout অনুরোধ ইতিমধ্যে চলমান আছে।",
+  method_in_use: "চলমান payout অনুরোধে এই মাধ্যমটি ব্যবহৃত হচ্ছে।",
+  too_many_methods: "অনেকগুলো payout মাধ্যম আছে; আগে একটি মুছুন।",
+  reason_required: "কারণ লেখা বাধ্যতামূলক।",
+  transaction_id_required: "Transaction ID (TrxID) দেওয়া বাধ্যতামূলক।",
 };
 
 export function errorMessage(code: string, fallback?: string): string {
