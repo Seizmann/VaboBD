@@ -9,6 +9,7 @@ import {
   type Post,
 } from "@/lib/api";
 import { HeaderAuth } from "./header-auth";
+import { MainNav } from "./main-nav";
 
 /*
  * VaboBD.top final design (Figma sfZQlIDjNIRIg1FyP0yCFp, via the approved
@@ -32,20 +33,7 @@ export function Header() {
           <Logo />
           <HeaderAuth />
         </div>
-        <nav className="main-nav" aria-label="প্রধান">
-          <Link href="/" className="nav-link active">
-            হোম
-          </Link>
-          <Link href="/categories" className="nav-link">
-            ক্যাটাগরি
-          </Link>
-          <Link href="/search" className="nav-link">
-            খুঁজুন
-          </Link>
-          <Link href="/write" className="nav-link nav-write">
-            লিখুন
-          </Link>
-        </nav>
+        <MainNav />
       </div>
     </header>
   );

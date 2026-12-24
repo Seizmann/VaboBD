@@ -25,6 +25,7 @@ export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestSeq = useRef(0);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -39,13 +40,15 @@ export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
       setOpen(false);
       return;
     }
+    const seq = ++requestSeq.current;
     timer.current = setTimeout(async () => {
       try {
         const res = await fetch(
           `${API_BASE}/api/v1/search/suggest?q=${encodeURIComponent(v.trim())}`,
         );
-        if (!res.ok) return;
+        if (!res.ok || seq !== requestSeq.current) return;
         const data = (await res.json()) as { suggestions: Suggestion[] };
+        if (seq !== requestSeq.current) return;
         setSuggestions(data.suggestions ?? []);
         setOpen((data.suggestions ?? []).length > 0);
       } catch {
@@ -89,7 +92,12 @@ export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
           }}
           placeholder="খুঁজুন..."
           aria-label="খুঁজুন"
+          role="combobox"
           aria-expanded={open}
+          aria-controls="search-suggestions"
+          aria-activedescendant={
+            open && active >= 0 ? `search-suggestion-${active}` : undefined
+          }
           autoComplete="off"
         />
         <button type="submit" aria-label="খুঁজুন">
@@ -109,9 +117,9 @@ export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
         </button>
       </form>
       {open ? (
-        <ul className="search-suggest" role="listbox">
+        <ul className="search-suggest" role="listbox" id="search-suggestions">
           {suggestions.map((s, i) => (
-            <li key={`${s.type}-${s.href}`} role="option" aria-selected={i === active}>
+            <li key={`${s.type}-${s.href}`} id={`search-suggestion-${i}`} role="option" aria-selected={i === active}>
               <a
                 href={s.href}
                 className={i === active ? "active" : ""}

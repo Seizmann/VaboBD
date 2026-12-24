@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Noto_Sans_Bengali, Noto_Serif_Bengali } from "next/font/google";
 import "./globals.css";
 import { Footer, Header } from "@/components/ui";
+import { ToastHost } from "@/components/toast";
 import { SITE_URL } from "@/lib/api";
 
 const sans = Noto_Sans_Bengali({
@@ -45,6 +46,7 @@ export default function RootLayout({
         <Header />
         {children}
         <Footer />
+        <ToastHost />
       </body>
     </html>
   );

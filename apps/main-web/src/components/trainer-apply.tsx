@@ -18,6 +18,7 @@ import {
   trainerStatusLabel,
   type TrainerApplication,
 } from "@/lib/trainer";
+import { PostListSkeleton } from "@/components/skeletons";
 
 const POST_STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -82,6 +83,7 @@ export function TrainerApply() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     if (!message.trim()) {
       setError("কেন Trainer হতে চান, সেটা লিখুন।");
       return;
@@ -108,7 +110,7 @@ export function TrainerApply() {
     }
   }
 
-  if (me === undefined) return <p>লোড হচ্ছে…</p>;
+  if (me === undefined) return <PostListSkeleton rows={3} />;
   if (!me) {
     return (
       <p>

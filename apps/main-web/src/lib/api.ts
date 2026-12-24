@@ -1,7 +1,12 @@
-// API client for the Go backend (docs/backend.md). Public reads are
-// server-fetched with revalidation and degrade to empty data when the API
-// is unreachable (backend may not be deployed yet); auth calls run in the
-// browser with credentials so the shared .vabobd.top session cookie flows.
+// API client for the Go backend (docs/backend.md). Freshness policy:
+// dynamic lists and counts (posts, search, categories, tags, profiles)
+// are fetched no-store so a publish/follow/moderation change shows on
+// the very next render instead of up to 60s later; the article body
+// stays cached for 60s under a per-slug tag that the editor expires on
+// publish/edit (app/actions.ts); media metadata is effectively immutable
+// and caches for an hour. Reads degrade to empty data when the API is
+// unreachable; auth calls run in the browser with credentials so the
+// shared .vabobd.top session cookie flows.
 
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
@@ -66,10 +71,15 @@ export interface Me {
   avatar_url?: string | null;
 }
 
-async function getJSON<T>(path: string): Promise<T | null> {
+async function getJSON<T>(
+  path: string,
+  cache: "fresh" | "media" = "fresh",
+): Promise<T | null> {
   try {
     const res = await fetch(`${API_BASE}${path}`, {
-      next: { revalidate: 60 },
+      ...(cache === "media"
+        ? { next: { revalidate: 3600 } }
+        : { cache: "no-store" as const }),
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
@@ -107,6 +117,7 @@ async function withImages(posts: Post[]): Promise<Post[]> {
   return withResolvedImages(posts, async (mediaId) => {
     const data = await getJSON<{ media?: MediaRef }>(
       `/api/v1/media/${encodeURIComponent(mediaId)}`,
+      "media",
     );
     return data?.media ?? null;
   });
@@ -193,7 +204,9 @@ export async function fetchPost(
 ): Promise<{ post: Post } | { redirect: string } | null> {
   try {
     const res = await fetch(`${API_BASE}/api/v1/posts/${encodeURIComponent(slug)}`, {
-      next: { revalidate: 60 },
+      // Article body may stay cached (SEO/TTFB); the editor expires this
+      // tag on publish/edit so the author still sees changes instantly.
+      next: { revalidate: 60, tags: [`post-${slug}`] },
       redirect: "manual",
       signal: AbortSignal.timeout(5000),
     });
@@ -504,6 +517,7 @@ export async function fetchProfile(username: string): Promise<PublicProfile | nu
   if (profile?.avatar_media_id && !profile.avatar_url) {
     const media = await getJSON<{ media?: { url?: string } }>(
       `/api/v1/media/${encodeURIComponent(profile.avatar_media_id)}`,
+      "media",
     );
     if (media?.media?.url) profile.avatar_url = media.media.url;
   }

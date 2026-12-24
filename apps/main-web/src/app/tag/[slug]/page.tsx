@@ -18,7 +18,7 @@ export default async function TagPage({ params }: Props) {
     <main className="column">
       <Section title={`#${tag}`}>
         <PostList items={page.posts} emptyText="এই tag-এ এখনো পোস্ট নেই।" />
-        <LoadMore initialCursor={page.next_cursor} query={{ tag }} />
+        <LoadMore initialCursor={page.next_cursor} query={{ tag }} initialIds={page.posts.map((p) => p.id)} />
       </Section>
     </main>
   );
