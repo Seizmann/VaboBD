@@ -93,20 +93,36 @@ each lifecycle.
   cannot be edited or deleted (409 `method_in_use`), so the
   destination an admin is about to pay cannot change under them.
 
-### Account-data storage — read before real money moves
+### Account-data storage — encryption at rest (step 17)
 
-Per the step-14 owner instruction, method details are stored as a JSON
-payload in `payout_methods.encrypted_payload` **without encryption**
-for now, to avoid a new deploy-time secret. This is a deliberate,
-flagged deviation from REQUIREMENT.md §9.2, which requires encrypted
-payout details with `PAYOUT_ENCRYPTION_KEY` (already listed in §15.4).
-The column name is kept so the encryption follow-up needs no schema
-change: encrypt the same JSON payload (AES-GCM, key from
-`PAYOUT_ENCRYPTION_KEY`), decrypt on owner/admin detail reads, and
-re-encrypt existing rows. **Do that before payouts carry real money**,
-and treat database backups as containing payout account numbers until
-then. Masking, admin-only+TOTP access, and audit logging already limit
-exposure through the API.
+Method details are encrypted with **AES-256-GCM** under
+`PAYOUT_ENCRYPTION_KEY` (base64-encoded 32 bytes; generate with
+`openssl rand -base64 32`, §15.4) and stored in
+`payout_methods.encrypted_payload` as a versioned envelope:
+`{"v":1,"alg":"aes-256-gcm","nonce":"<base64>","ciphertext":"<base64>"}`.
+The GCM additional data binds each payload to its owning user. The
+masked value stays plaintext for list display; account number, account
+name, bank, and branch exist only inside the ciphertext.
+
+- **Key unset**: existing methods stay readable (legacy plaintext rows
+  in full; encrypted rows masked-only in lists), but creating or
+  updating a method returns **503 `payout_not_configured`** — new
+  account details are never stored unencrypted. Set the key in the
+  home-server `.env` before enabling payout methods in production.
+- **Legacy rows** (plaintext JSON written before step 17) are
+  re-encrypted in place the first time the owner detail or the admin
+  payout detail reads them with a key configured (migrate-on-read,
+  best-effort). Until a row is migrated, treat database backups as
+  containing that account number.
+- **Wrong key** (e.g. after a bad rotation): detail endpoints return a
+  plain 500 `internal_error` with no detail leak; list endpoints still
+  return the masked value with the name fields omitted for undecryptable
+  rows. There is no key-rotation tooling yet — rotating means decrypting
+  with the old key and re-encrypting with the new one; do not simply
+  swap the env value while encrypted rows exist.
+- Losing the key makes stored destinations unrecoverable (users would
+  re-add their methods; open payouts could not be paid to the saved
+  destination). Back the key up with the other server secrets.
 
 ## Admin queue
 

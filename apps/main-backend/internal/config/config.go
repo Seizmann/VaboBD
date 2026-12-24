@@ -48,6 +48,12 @@ type Config struct {
 	// OfficialAIUsername optionally pins which is_official account MCP
 	// publishes as; empty = the (single) is_official user.
 	OfficialAIUsername string
+	// PayoutEncryptionKey is 32 bytes, decoded from base64
+	// PAYOUT_ENCRYPTION_KEY (REQUIREMENT.md §9.2/§15.4). Optional: when
+	// unset, existing payout methods stay readable but creating or
+	// updating one returns 503 payout_not_configured — new account
+	// details are never stored unencrypted.
+	PayoutEncryptionKey []byte
 }
 
 // R2Configured reports whether the full R2 group is set.
@@ -118,6 +124,14 @@ func Load() (Config, error) {
 	}
 
 	cfg.TurnstileSecretKey = strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY"))
+
+	if payoutKeyRaw := strings.TrimSpace(os.Getenv("PAYOUT_ENCRYPTION_KEY")); payoutKeyRaw != "" {
+		if key, err := base64.StdEncoding.DecodeString(payoutKeyRaw); err != nil || len(key) != 32 {
+			errs = append(errs, "PAYOUT_ENCRYPTION_KEY must be base64-encoded 32 bytes (generate with: openssl rand -base64 32)")
+		} else {
+			cfg.PayoutEncryptionKey = key
+		}
+	}
 
 	cfg.InternalAPIToken = strings.TrimSpace(os.Getenv("INTERNAL_API_TOKEN"))
 	cfg.OfficialAIUsername = strings.TrimSpace(os.Getenv("OFFICIAL_AI_USERNAME"))

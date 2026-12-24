@@ -100,3 +100,58 @@ func validPassword(p string) bool {
 func normalizeEmail(e string) string {
 	return strings.ToLower(strings.TrimSpace(e))
 }
+
+// attemptLimiter is a fixed-window attempt counter (unlike rateLimiter
+// above, which is a failure lockout). It caps how often an action may
+// be attempted at all — signup, password-reset mail, verification
+// resend — per key (IP, email, user). Same single-instance caveat.
+type attemptLimiter struct {
+	mu      sync.Mutex
+	entries map[string]*attemptWindow
+	now     func() time.Time
+}
+
+type attemptWindow struct {
+	count int
+	start time.Time
+}
+
+func newAttemptLimiter() *attemptLimiter {
+	return &attemptLimiter{entries: make(map[string]*attemptWindow), now: time.Now}
+}
+
+// allow records one attempt for key and reports whether it is within
+// limit attempts per window. Attempts over the limit are still counted
+// (the window does not extend; it resets window after it started).
+func (l *attemptLimiter) allow(key string, limit int, window time.Duration) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	if len(l.entries) > 10000 {
+		for k, e := range l.entries {
+			if now.Sub(e.start) > entryTTL {
+				delete(l.entries, k)
+			}
+		}
+	}
+	e := l.entries[key]
+	if e == nil || now.Sub(e.start) >= window {
+		l.entries[key] = &attemptWindow{count: 1, start: now}
+		return limit >= 1
+	}
+	e.count++
+	return e.count <= limit
+}
+
+// Attempt caps (step 17 hardening). Per-IP caps are generous because
+// Bangladesh mobile-operator NAT puts many real users behind one IP;
+// the tighter per-email/per-user caps are what stop mail-bombing one
+// address or credential-stuffing one account.
+const (
+	signupAttemptsPerIPPerHour      = 20
+	signupAttemptsPerIPEmailPerHour = 5
+	forgotAttemptsPerIPPerHour      = 20
+	forgotAttemptsPerEmailPerHour   = 5
+	resendAttemptsPerIPPerHour      = 20
+	resendAttemptsPerUserPerHour    = 5
+)

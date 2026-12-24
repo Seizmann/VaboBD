@@ -35,10 +35,14 @@ editor, type-checked against the stored JSON type server-side) · audit log ·
 email outbox (read-only; payload token/link/secret fields redacted
 server-side, raw tokens are never returned).
 
-Known gap: there is no user-facing Trainer-apply endpoint yet — nothing
-creates `trainer_applications` rows. Admin side is ready; the apply flow is
-a later step. Founding Trainer badge is permanent: revoking the badge never
-clears `is_founding_trainer`.
+Trainer applications arrive through the user-facing apply endpoint
+(step 17): `POST /api/v1/me/trainer-application` (verified users;
+message 20–2000 chars; optional own `sample_post_id`; one pending at a
+time; already-approved Trainers get 409). Applying sets
+`trainer_status='pending'` and notifies every active admin in-app.
+`GET /api/v1/me/trainer-application` returns the applicant's latest
+application or `{application: null}`. Founding Trainer badge is
+permanent: revoking the badge never clears `is_founding_trainer`.
 
 ## Deploy (Vercel)
 

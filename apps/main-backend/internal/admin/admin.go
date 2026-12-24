@@ -48,6 +48,13 @@ func NewService(pool *pgxpool.Pool, authSvc *auth.Service) *Service {
 // Register mounts /api/v1/admin routes. CSRF Origin check covers the whole
 // group (it only rejects state-changing methods with a foreign Origin).
 func (s *Service) Register(app *fiber.App) {
+	// User-facing Trainer application (trainer_apply.go): any verified
+	// user, not staff. Mounted here because this package owns
+	// trainer_applications.
+	me := app.Group("/api/v1/me", s.auth.CSRFOriginCheck, s.auth.RequireAuth)
+	me.Post("/trainer-application", s.applyTrainer)
+	me.Get("/trainer-application", s.myTrainerApplicationStatus)
+
 	g := app.Group("/api/v1/admin", s.auth.CSRFOriginCheck, s.auth.RequireAuth, s.requireStaff)
 
 	g.Get("/stats", s.stats)

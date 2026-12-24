@@ -46,14 +46,17 @@ const (
 )
 
 // Service holds wallet dependencies. key is AUTH_ENCRYPTION_KEY, used only
-// as the HMAC key for reader/IP hashes.
+// as the HMAC key for reader/IP hashes. payoutKey is
+// PAYOUT_ENCRYPTION_KEY (nil when unconfigured): it encrypts payout
+// method account details at rest (payout_crypto.go).
 type Service struct {
-	pool    *pgxpool.Pool
-	auth    *auth.Service
-	key     []byte
-	logger  *slog.Logger
-	now     func() time.Time
-	limiter *ipLimiter
+	pool      *pgxpool.Pool
+	auth      *auth.Service
+	key       []byte
+	payoutKey []byte
+	logger    *slog.Logger
+	now       func() time.Time
+	limiter   *ipLimiter
 }
 
 func NewService(pool *pgxpool.Pool, authSvc *auth.Service, key []byte) *Service {
@@ -68,6 +71,13 @@ func (s *Service) WithLogger(logger *slog.Logger) *Service {
 	if logger != nil {
 		s.logger = logger
 	}
+	return s
+}
+
+// WithPayoutEncryptionKey sets PAYOUT_ENCRYPTION_KEY (32 bytes; nil =
+// unconfigured). Returns s for chaining.
+func (s *Service) WithPayoutEncryptionKey(key []byte) *Service {
+	s.payoutKey = key
 	return s
 }
 
