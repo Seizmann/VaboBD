@@ -14,10 +14,12 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/db"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/email"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/server"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/wallet"
 )
 
 func main() {
@@ -48,6 +50,8 @@ func run() int {
 	defer pool.Close()
 
 	go email.NewWorker(pool, cfg, logger).Run(ctx)
+	go wallet.NewService(pool, auth.NewService(cfg, pool), cfg.AuthEncryptionKey).
+		WithLogger(logger).Run(ctx)
 
 	app := server.New(cfg, pool, logger)
 	addr := ":" + strconv.Itoa(cfg.Port)
