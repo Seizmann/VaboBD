@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/email"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/notify"
 )
 
@@ -447,6 +448,8 @@ func (s *Service) grantTrainerBadge(c fiber.Ctx) error {
 		return internalErr(c)
 	}
 	notify.Notify(ctx, s.pool, target.ID, actor.ID, "trainer_approved", nil, nil,
+		map[string]any{"founding": currentFounding || founding})
+	email.Enqueue(ctx, s.pool, target.ID, "trainer_approved",
 		map[string]any{"founding": currentFounding || founding})
 	updated, err := s.userByID(ctx, target.ID)
 	if err != nil {

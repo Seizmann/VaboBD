@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/email"
 )
 
 const (
@@ -841,6 +842,7 @@ func (s *Service) resetPassword(c fiber.Ctx) error {
 	// Password reset revokes every session.
 	_, _ = s.pool.Exec(ctx,
 		`update sessions set revoked_at = now() where user_id = $1::uuid and revoked_at is null`, userID)
+	email.Enqueue(ctx, s.pool, userID, "security_alert", map[string]any{"event": "password_changed"})
 	return c.JSON(fiber.Map{"status": "ok"})
 }
 
@@ -867,6 +869,9 @@ func (s *Service) setPassword(c fiber.Ctx) error {
 		`update users set password_hash = $1, updated_at = now() where id = $2::uuid`,
 		hash, u.ID); err != nil {
 		return internalErr(c)
+	}
+	if u.PasswordHash != nil { // change, not first set (Google-only account)
+		email.Enqueue(c.Context(), s.pool, u.ID, "security_alert", map[string]any{"event": "password_changed"})
 	}
 	return c.JSON(fiber.Map{"status": "ok"})
 }

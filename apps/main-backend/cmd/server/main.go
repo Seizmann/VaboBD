@@ -16,6 +16,7 @@ import (
 
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/db"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/email"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/server"
 )
 
@@ -45,6 +46,8 @@ func run() int {
 		return 1
 	}
 	defer pool.Close()
+
+	go email.NewWorker(pool, cfg, logger).Run(ctx)
 
 	app := server.New(cfg, pool, logger)
 	addr := ":" + strconv.Itoa(cfg.Port)

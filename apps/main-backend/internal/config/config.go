@@ -24,6 +24,11 @@ type Config struct {
 	GoogleClientID     string // optional pair with GoogleClientSecret
 	GoogleClientSecret string
 	TurnstileSecretKey string // optional; signup Turnstile enforced only when set
+	// Email (REQUIREMENT.md §11): BrevoAPIKey optional; absent disables the
+	// outbox worker and mail stays queued. From/name have defaults.
+	BrevoAPIKey   string
+	EmailFrom     string
+	EmailFromName string
 	// Storage groups are optional all-or-nothing (REQUIREMENT.md §8).
 	// Uploads use R2 when configured, else B2, else 503.
 	R2AccountID       string
@@ -107,6 +112,18 @@ func Load() (Config, error) {
 	}
 
 	cfg.TurnstileSecretKey = strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY"))
+
+	cfg.BrevoAPIKey = strings.TrimSpace(os.Getenv("BREVO_API_KEY"))
+	cfg.EmailFrom = strings.TrimSpace(os.Getenv("EMAIL_FROM"))
+	if cfg.EmailFrom == "" {
+		cfg.EmailFrom = "no-reply@vabobd.top"
+	} else if !strings.Contains(cfg.EmailFrom, "@") || strings.ContainsAny(cfg.EmailFrom, " \t<>") {
+		errs = append(errs, "EMAIL_FROM must be a bare email address")
+	}
+	cfg.EmailFromName = strings.TrimSpace(os.Getenv("EMAIL_FROM_NAME"))
+	if cfg.EmailFromName == "" {
+		cfg.EmailFromName = "VaboBD.top"
+	}
 
 	cfg.R2AccountID = strings.TrimSpace(os.Getenv("R2_ACCOUNT_ID"))
 	cfg.R2AccessKeyID = strings.TrimSpace(os.Getenv("R2_ACCESS_KEY_ID"))
