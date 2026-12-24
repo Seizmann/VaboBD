@@ -199,9 +199,12 @@ type tagInput struct {
 
 // cursor is the opaque pagination token: last row's sort keys.
 type cursor struct {
-	PublishedNano int64   `json:"p"`
-	ID            string  `json:"i"`
-	Hot           float64 `json:"h,omitempty"`
+	PublishedNano int64  `json:"p"`
+	ID            string `json:"i"`
+	// HotViews is the last row's valid-view count for sort=hot. Cursors
+	// minted before the hot-rank change carried a float hot_score here;
+	// they now fail to decode and listPosts answers 400 invalid_cursor.
+	HotViews int64 `json:"h,omitempty"`
 }
 
 func encodeCursor(c cursor) string {

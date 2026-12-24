@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { apiRequest, listFrom, type Me } from "../lib/api";
+import { apiRequest, listFrom, nextCursorFrom, type Me } from "../lib/api";
 import { formatDateTime, label, STATUS_LABELS } from "../lib/helpers";
-import { useAsync } from "../lib/useAsync";
-import { Alert, Badge, Empty, Loading, PageTitle, runAction, statusTone } from "../components/ui";
+import { useAsync, usePagedList } from "../lib/useAsync";
+import { Alert, Badge, Empty, LoadMore, Loading, PageTitle, runAction, statusTone } from "../components/ui";
 
 // Shapes verified in apps/main-backend/internal/posts (pendingQueue) and
 // internal/engagement (listReports).
@@ -18,6 +18,20 @@ interface PendingPost {
   is_featured?: boolean;
   is_ai_generated?: boolean;
   created_at: string;
+}
+
+// Shape verified in apps/main-backend/internal/admin (listPosts).
+interface PublishedPost {
+  id: string;
+  title: string;
+  slug: string;
+  status?: string;
+  is_featured?: boolean;
+  is_ai_generated?: boolean;
+  view_count?: number;
+  published_at?: string | null;
+  author?: { username: string; display_name: string };
+  category?: { name: string; slug: string };
 }
 
 interface Report {
@@ -68,13 +82,34 @@ export default function Moderation({ me }: { me: Me }) {
   }, [reportStatus]);
   const reports = useAsync(loadReports);
 
+  const loadPublished = useCallback(async (cursor: string | null) => {
+    const q = new URLSearchParams({ status: "published", limit: "50" });
+    if (cursor) q.set("cursor", cursor);
+    const data = await apiRequest<unknown>("GET", `/api/v1/admin/posts?${q}`);
+    return { items: listFrom<PublishedPost>(data, "posts"), nextCursor: nextCursorFrom(data) };
+  }, []);
+  const published = usePagedList(loadPublished);
+
+  // Featuring is moderator/admin work; the backend enforces the same gate.
+  const canFeature = me.role === "admin" || me.role === "moderator";
+  const reloadAll = async () => {
+    await posts.reload();
+    await published.reload();
+  };
   const postAction = (id: string, verb: string, body: Record<string, unknown>, msg: string) =>
     runAction(
       () => apiRequest("POST", `/api/v1/moderation/posts/${id}/${verb}`, body),
       setActionError,
-      posts.reload,
+      reloadAll,
       setNotice,
       msg,
+    );
+  const featureToggle = (id: string, featured: boolean) =>
+    postAction(
+      id,
+      "feature",
+      { featured },
+      featured ? "পোস্টটি featured করা হয়েছে।" : "পোস্টটির featured সরানো হয়েছে।",
     );
 
   return (
@@ -119,14 +154,12 @@ export default function Moderation({ me }: { me: Me }) {
               >
                 লুকান
               </button>
-              {me.role === "admin" && !p.is_featured && (
+              {canFeature && (
                 <button
                   className="btn btn-ghost"
-                  onClick={() =>
-                    void postAction(p.id, "feature", { featured: true }, "পোস্টটি featured করা হয়েছে।")
-                  }
+                  onClick={() => void featureToggle(p.id, !p.is_featured)}
                 >
-                  Featured করুন
+                  {p.is_featured ? "Featured সরান" : "Featured করুন"}
                 </button>
               )}
             </div>
@@ -155,6 +188,45 @@ export default function Moderation({ me }: { me: Me }) {
           </article>
         ))}
       </div>
+
+      <h2 className="section-title">প্রকাশিত পোস্ট</h2>
+      {published.error && <Alert kind="error">{published.error}</Alert>}
+      {published.loading && !published.items && <Loading />}
+      {published.items && published.items.length === 0 && (
+        <Empty text="কোনো প্রকাশিত পোস্ট নেই।" />
+      )}
+      <div className="card-list">
+        {published.items?.map((p) => (
+          <article className="card" key={p.id}>
+            <div className="card-head">
+              <h3 className="card-title">{p.title}</h3>
+              <Badge tone={statusTone(p.status)}>{label(STATUS_LABELS, p.status ?? "published")}</Badge>
+              {p.is_ai_generated && <Badge tone="gold">AI</Badge>}
+              {p.is_featured && <Badge tone="green">Featured</Badge>}
+            </div>
+            <p className="muted">
+              {p.author ? `${p.author.display_name} (@${p.author.username})` : "অজানা লেখক"}
+              {p.category ? ` · ${p.category.name}` : ""} · {p.view_count ?? 0} views
+              {p.published_at ? ` · ${formatDateTime(p.published_at)}` : ""} · /post/{p.slug}
+            </p>
+            {canFeature && (
+              <div className="action-row">
+                <button
+                  className="btn btn-ghost"
+                  onClick={() => void featureToggle(p.id, !p.is_featured)}
+                >
+                  {p.is_featured ? "Featured সরান" : "Featured করুন"}
+                </button>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+      <LoadMore
+        nextCursor={published.nextCursor}
+        loadingMore={published.loadingMore}
+        onClick={published.loadMore}
+      />
 
       <h2 className="section-title">Report</h2>
       <div className="action-row">

@@ -14,6 +14,7 @@ import {
   formatCount,
   formatDate,
   notificationText,
+  resolvePostImages,
   type CommentItem,
   type Me,
   type NotificationItem,
@@ -667,7 +668,10 @@ export function BookmarksList() {
       }
       return apiRequest<{ posts: Post[] }>("GET", "/api/v1/me/bookmarks");
     })
-      .then((d) => d && setPosts(d.posts))
+      // Same client-fetch featured-image resolution as LoadMore.
+      .then(async (d) => {
+        if (d) setPosts(await resolvePostImages(d.posts ?? []));
+      })
       .catch((err) => {
         if (err instanceof ApiError && err.code === "unauthorized") {
           router.push("/login?next=/bookmarks");

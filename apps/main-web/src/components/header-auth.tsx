@@ -1,15 +1,164 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiPost, apiRequest, fetchMe, type Me } from "@/lib/api";
 import { Avatar } from "./avatar";
 
+const NAV_LINKS = [
+  { href: "/", label: "হোম" },
+  { href: "/categories", label: "ক্যাটাগরি" },
+  { href: "/search", label: "খুঁজুন" },
+  { href: "/write", label: "লিখুন" },
+] as const;
+
+function Bell({ unread, onClick }: { unread: number; onClick?: () => void }) {
+  return (
+    <Link
+      href="/notifications"
+      className="auth-login bell"
+      aria-label="Notification"
+      onClick={onClick}
+    >
+      🔔
+      {unread > 0 ? (
+        <span className="bell-badge">{unread > 99 ? "৯৯+" : unread}</span>
+      ) : null}
+    </Link>
+  );
+}
+
+/**
+ * Mobile header controls (bell + hamburger + menu panel), shown by CSS
+ * only below the header breakpoint; the desktop row and pill nav are
+ * hidden there instead. Presentational so it can be render-tested
+ * without a DOM; HeaderAuth owns session/open state and logout.
+ */
+export function MobileMenu({
+  me,
+  unread,
+  open,
+  onToggle,
+  onClose,
+  onLogout,
+}: {
+  me: Me | null | undefined;
+  unread: number;
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onLogout: () => void;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const firstLinkRef = useRef<HTMLAnchorElement>(null);
+  const wasOpen = useRef(false);
+
+  // Focus the first menu link on open; hand focus back to the hamburger
+  // when the menu closes while focus is still inside it (e.g. Escape).
+  useEffect(() => {
+    if (open) {
+      firstLinkRef.current?.focus();
+    } else if (wasOpen.current) {
+      const panel = document.getElementById("mobile-menu");
+      if (panel?.contains(document.activeElement)) buttonRef.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open ]);
+
+  return (
+    <div className="header-mobile">
+      {me ? <Bell unread={unread} onClick={onClose} /> : null}
+      <button
+        ref={buttonRef}
+        type="button"
+        className="menu-button"
+        aria-expanded={open}
+        aria-controls="mobile-menu"
+        aria-label={open ? "মেনু বন্ধ করুন" : "মেনু খুলুন"}
+        onClick={onToggle}
+      >
+        <span className="menu-button-bar" aria-hidden="true" />
+        <span className="menu-button-bar" aria-hidden="true" />
+        <span className="menu-button-bar" aria-hidden="true" />
+      </button>
+      <nav
+        id="mobile-menu"
+        className="mobile-menu"
+        aria-label="মোবাইল মেনু"
+        hidden={!open}
+      >
+        {NAV_LINKS.map((link, i) => (
+          <Link
+            key={link.href}
+            ref={i === 0 ? firstLinkRef : undefined}
+            href={link.href}
+            className={`mobile-menu-link${link.href === "/write" ? " mobile-menu-write" : ""}`}
+            onClick={onClose}
+          >
+            {link.label}
+          </Link>
+        ))}
+        {me === undefined ? null : me ? (
+          <>
+            <hr className="mobile-menu-divider" />
+            <Link href="/bookmarks" className="mobile-menu-link" onClick={onClose}>
+              সংরক্ষিত
+            </Link>
+            <Link href="/my-posts" className="mobile-menu-link" onClick={onClose}>
+              আমার পোস্ট
+            </Link>
+            <Link href="/wallet" className="mobile-menu-link" onClick={onClose}>
+              ভাবনা
+            </Link>
+            <Link
+              href={`/@${me.username}`}
+              className="mobile-menu-link mobile-menu-profile"
+              onClick={onClose}
+            >
+              <Avatar
+                name={me.display_name}
+                size={30}
+                src={me.avatar_url}
+                mediaId={me.avatar_media_id}
+                username={me.username}
+              />
+              {me.display_name}
+            </Link>
+            <button
+              type="button"
+              className="mobile-menu-link mobile-menu-logout"
+              onClick={onLogout}
+            >
+              Logout
+            </button>
+          </>
+        ) : (
+          <>
+            <hr className="mobile-menu-divider" />
+            <Link href="/login" className="mobile-menu-link" onClick={onClose}>
+              Login
+            </Link>
+            <Link
+              href="/register"
+              className="mobile-menu-link mobile-menu-write"
+              onClick={onClose}
+            >
+              Signup
+            </Link>
+          </>
+        )}
+      </nav>
+    </div>
+  );
+}
+
 export function HeaderAuth() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [unread, setUnread] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -30,51 +179,79 @@ export function HeaderAuth() {
     };
   }, []);
 
-  if (me === undefined) return <div className="header-auth" aria-hidden="true" />;
-  if (!me) {
-    return (
-      <div className="header-auth">
-        <Link href="/login" className="auth-login">
-          Login
-        </Link>
-        <Link href="/register" className="auth-signup">
-          Signup
-        </Link>
-      </div>
-    );
-  }
+  // Close the mobile menu on Escape or a pointer press outside the header
+  // controls (link clicks close it via onClose in MobileMenu).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [menuOpen]);
+
+  const logout = async () => {
+    setMenuOpen(false);
+    await apiPost("/api/v1/auth/logout", {}).catch(() => null);
+    setMe(null);
+    router.push("/");
+    router.refresh();
+  };
+
   return (
-    <div className="header-auth">
-      <Link href="/notifications" className="auth-login bell" aria-label="Notification">
-        🔔
-        {unread > 0 ? <span className="bell-badge">{unread > 99 ? "৯৯+" : unread}</span> : null}
-      </Link>
-      <Link href="/bookmarks" className="auth-login">
-        সংরক্ষিত
-      </Link>
-      <Link href="/my-posts" className="auth-login">
-        আমার পোস্ট
-      </Link>
-      <Link href="/wallet" className="auth-login">
-        ভাবনা
-      </Link>
-      <Link href={`/@${me.username}`} className="auth-login auth-profile">
-        <Avatar name={me.display_name} size={26} src={me.avatar_url} mediaId={me.avatar_media_id} username={me.username} />
-        {me.display_name}
-      </Link>
-      <button
-        type="button"
-        className="auth-signup"
-        style={{ border: "none" }}
-        onClick={async () => {
-          await apiPost("/api/v1/auth/logout", {}).catch(() => null);
-          setMe(null);
-          router.push("/");
-          router.refresh();
-        }}
-      >
-        Logout
-      </button>
+    <div ref={rootRef} className="header-controls">
+      {me === undefined ? (
+        <div className="header-auth header-desktop" aria-hidden="true" />
+      ) : !me ? (
+        <div className="header-auth header-desktop">
+          <Link href="/login" className="auth-login">
+            Login
+          </Link>
+          <Link href="/register" className="auth-signup">
+            Signup
+          </Link>
+        </div>
+      ) : (
+        <div className="header-auth header-desktop">
+          <Bell unread={unread} />
+          <Link href="/bookmarks" className="auth-login">
+            সংরক্ষিত
+          </Link>
+          <Link href="/my-posts" className="auth-login">
+            আমার পোস্ট
+          </Link>
+          <Link href="/wallet" className="auth-login">
+            ভাবনা
+          </Link>
+          <Link href={`/@${me.username}`} className="auth-login auth-profile">
+            <Avatar name={me.display_name} size={26} src={me.avatar_url} mediaId={me.avatar_media_id} username={me.username} />
+            {me.display_name}
+          </Link>
+          <button
+            type="button"
+            className="auth-signup"
+            style={{ border: "none" }}
+            onClick={logout}
+          >
+            Logout
+          </button>
+        </div>
+      )}
+      <MobileMenu
+        me={me}
+        unread={unread}
+        open={menuOpen}
+        onToggle={() => setMenuOpen((v) => !v)}
+        onClose={() => setMenuOpen(false)}
+        onLogout={logout}
+      />
     </div>
   );
 }

@@ -60,6 +60,69 @@ main.column { padding-bottom: 40px; }
   display: flex; align-items: center; justify-content: center;
 }
 
+/* Mobile header: logo + bell + hamburger; nav/auth move into the menu.
+   Breakpoint 860px (the existing desktop breakpoint): the logged-in row
+   — logo plus bell/সংরক্ষিত/আমার পোস্ট/ভাবনা/profile/Logout pills —
+   needs roughly 830px, so below that it wraps into cramped rows. */
+.header-mobile { display: none; }
+@keyframes mobile-menu-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 860px) {
+  .site-header { padding-top: 16px; }
+  .header-desktop, .main-nav { display: none; }
+  .header-mobile {
+    display: flex; align-items: center; gap: 10px; position: relative;
+  }
+  .header-mobile .bell {
+    min-width: 44px; min-height: 44px; padding: 8px 12px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .menu-button {
+    width: 44px; height: 44px; flex: none; border-radius: 999px;
+    border: 1px solid var(--line); background: #fff;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 5px;
+  }
+  .menu-button-bar {
+    display: block; width: 20px; height: 2px; border-radius: 2px;
+    background: var(--green);
+  }
+  .mobile-menu {
+    position: absolute; top: calc(100% + 10px); right: 0; z-index: 60;
+    width: min(320px, calc(100vw - 32px));
+    background: #fff; border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(60, 45, 20, 0.18);
+    padding: 10px; display: grid; gap: 2px;
+    animation: mobile-menu-in 0.18s ease both;
+  }
+  .mobile-menu[hidden] { display: none; }
+  .mobile-menu-link {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    min-height: 48px; padding: 12px 16px; border: none; border-radius: 14px;
+    background: none; color: inherit; font-size: 15.5px; font-weight: 600;
+    text-align: left; overflow-wrap: anywhere;
+  }
+  .mobile-menu-link:hover, .mobile-menu-link:focus-visible {
+    background: var(--cream-2);
+  }
+  .mobile-menu-write {
+    background: var(--green); color: #fff; justify-content: center;
+    margin-top: 6px;
+  }
+  .mobile-menu-write:hover, .mobile-menu-write:focus-visible {
+    background: var(--green-2);
+  }
+  .mobile-menu-divider {
+    border: none; border-top: 1px solid var(--line); margin: 8px 6px;
+  }
+  .mobile-menu-logout { color: #8c1d18; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-menu { animation: none; }
+}
+
 /* ---------- CTA + Search ---------- */
 .cta-search { display: grid; gap: 16px; margin: 22px 0 8px; }
 .trainer-cta {
@@ -345,9 +408,7 @@ main.column { padding-bottom: 40px; }
 @media (max-width: 480px) {
   .column { padding: 0 16px; }
   .site-title { font-size: 28px; }
-  .nav-link { padding: 8px 12px; font-size: 13.5px; }
-  .nav-write { display: none; }
-  .thumb { width: 84px; height: 84px; }
+  .thumb { width: 72px; height: 72px; }
   .post-title { font-size: 26px; }
 }
 
@@ -521,3 +582,47 @@ details.block-details summary{font-weight:700;cursor:pointer}
 .legal-body a { color: var(--green); font-weight: 600; text-decoration: underline; }
 .legal-updated { color: var(--muted); font-size: 13.5px; margin-bottom: 18px; }
 .legal-callout { background: var(--cream-2); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin: 16px 0; }
+
+/* ---------- Small-screen overflow safety (360px) ---------- */
+/* Safety net only; the rules below fix the actual overflow sources.
+   overflow-x: clip (unlike hidden) creates no scroll container, so
+   position: sticky keeps working. */
+body { overflow-x: clip; }
+img, svg, video, iframe { max-width: 100%; }
+/* Long Bangla/English words or URLs wrap instead of widening the page. */
+.post-row-title, .post-excerpt, .post-row-meta, .hero-title, .side-title,
+.post-title, .body-text, .category-name, .author-card, .legal-body,
+.profile-bio, .search-hint, .notification, .comment-body, .trainer-cta,
+.page-title, .section-header, .empty-state, .search-suggest a {
+  overflow-wrap: anywhere;
+}
+/* Flex children that hold text must be allowed to shrink. */
+.author-card > div, .post-meta > div, .category-name, .trainer-cta > span {
+  min-width: 0;
+}
+/* Block tables/code scroll inside their own box, never the page. */
+.block-table { display: block; max-width: 100%; overflow-x: auto; }
+.block-table th, .block-table td { overflow-wrap: anywhere; }
+.block-code { max-width: 100%; }
+@media (max-width: 640px) {
+  .section { margin-top: 26px; }
+  .post-row { gap: 12px; padding: 12px; }
+  .hero-title { font-size: 21px; }
+  .box-pad { padding: 20px 16px; }
+  .comment { padding: 14px; gap: 10px; }
+  .author-card { padding: 16px; gap: 12px; }
+  .profile-stats { gap: 16px 24px; flex-wrap: wrap; }
+  .load-more { min-height: 48px; }
+  /* Tap targets >= ~40px on touch screens. */
+  .tag-chip { padding: 10px 16px; }
+  .share-btn { padding: 11px 18px; }
+  .reply-link { padding: 10px 4px; margin-top: 2px; }
+  .my-post-actions { align-items: center; }
+  .my-post-actions a { padding: 10px 2px; }
+  .search-suggest a { min-height: 48px; }
+  .footer-links { gap: 6px 18px; }
+  .footer-links a {
+    display: inline-flex; align-items: center; min-height: 40px;
+    padding: 6px 2px;
+  }
+}

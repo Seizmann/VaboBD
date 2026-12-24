@@ -95,7 +95,7 @@ func TestNormalizeTags(t *testing.T) {
 }
 
 func TestCursorRoundTrip(t *testing.T) {
-	in := cursor{PublishedNano: time.Now().UnixNano(), ID: "abc-123", Hot: 3.5}
+	in := cursor{PublishedNano: time.Now().UnixNano(), ID: "abc-123", HotViews: 3}
 	out, err := decodeCursor(encodeCursor(in))
 	if err != nil || out != in {
 		t.Errorf("cursor = %+v err=%v", out, err)
