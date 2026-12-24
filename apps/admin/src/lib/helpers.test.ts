@@ -131,3 +131,15 @@ describe("flattenStats grouped counts", () => {
     expect(cards.find((c) => c.key === "users_total")?.label).toBe("মোট ব্যবহারকারী");
   });
 });
+
+describe("wallet formatting", () => {
+  it("formats Vabna, poisha and rate in Bangla digits", async () => {
+    const { formatPoisha, formatRate, formatVabna } = await import("./helpers");
+    expect(formatVabna(5000)).toBe("৫,০০০ ভাবনা");
+    expect(formatPoisha(1000)).toBe("৳১০");
+    expect(formatPoisha(1050)).toBe("৳১০.৫০");
+    expect(formatPoisha(1005)).toBe("৳১০.০৫");
+    expect(formatPoisha(-500)).toBe("-৳৫");
+    expect(formatRate(1000)).toBe("১০০ ভাবনা = ৳১০");
+  });
+});

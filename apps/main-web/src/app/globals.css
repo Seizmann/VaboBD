@@ -490,3 +490,19 @@ details.block-details summary{font-weight:700;cursor:pointer}
 .notification{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:16px 18px;font-size:15px;line-height:1.7}
 .notification.unread{border-left:4px solid var(--gold)}
 .notification a{display:grid;gap:2px}
+
+/* Wallet (step 13) */
+.wallet-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}
+.wallet-card{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:18px;display:grid;gap:6px}
+.wallet-card span{color:var(--muted);font-size:13.5px;font-weight:600}
+.wallet-card b{font-family:var(--font-serif),serif;font-size:24px;color:var(--green)}
+.wallet-card small{color:var(--muted);font-size:13px}
+.wallet-section{margin-top:34px}
+.wallet-cta{margin-top:18px;line-height:1.7}
+.wallet-progress{background:var(--cream-2);border:1px solid var(--line);border-radius:999px;height:14px;overflow:hidden;margin:12px 0}
+.wallet-progress>div{background:linear-gradient(90deg,var(--green),var(--gold));height:100%;border-radius:999px;transition:width .4s ease}
+.wallet-table-wrap{overflow-x:auto}
+.wallet-table{margin:12px 0}
+.wallet-ledger-row{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.wallet-plus{color:var(--green);white-space:nowrap}
+.wallet-minus{color:#b3261e;white-space:nowrap}

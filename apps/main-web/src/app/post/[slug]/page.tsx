@@ -5,6 +5,7 @@ import { SITE_URL, fetchPost, fetchPosts, formatCount, formatDate } from "@/lib/
 import { Avatar, PostList, Section } from "@/components/ui";
 import { Blocks } from "@/components/blocks";
 import { Comments, FollowButton, PostEngagement } from "@/components/engagement";
+import { ViewTracker } from "@/components/view-tracker";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -61,6 +62,7 @@ export default async function PostPage({ params }: Props) {
 
   return (
     <main className="column">
+      <ViewTracker slug={post.slug} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
