@@ -1,6 +1,1 @@
-{
-  "name": "@vabobd/admin",
-  "version": "0.0.0",
-  "private": true,
-  "description": "VaboBD admin panel (React + Vite + TypeScript SPA) — implemented in roadmap step 10"
-}
+{"dependencies":{"react":"^19.3.1","react-dom":"^19.3.1"},"description":"VaboBD admin panel (React + Vite + TypeScript SPA, roadmap step 10)","devDependencies":{"@types/react":"^19.3.4","@types/react-dom":"^19.3.0","@vitejs/plugin-react":"^5.0.0","eslint":"^9.39.0","eslint-plugin-react-hooks":"^7.1.1","typescript":"^5.9.3","typescript-eslint":"^8.77.0","vite":"^7.3.8","vitest":"^5.1.2"},"name":"@vabobd/admin","private":true,"scripts":{"build":"tsc --noEmit && vite build","dev":"vite","lint":"eslint src vite.config.ts","preview":"vite preview","test":"vitest run","typecheck":"tsc --noEmit"},"type":"module","version":"0.1.0"}

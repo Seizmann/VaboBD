@@ -162,6 +162,10 @@ type user struct {
 	UsernameChangedAt *time.Time
 	IsOfficial        bool
 	CreatedAt         time.Time
+	// totpActive is computed by authenticate/OptionalAuth from the encrypted
+	// secret's pending/active marker; a pending (unconfirmed) secret is not
+	// enabled. Not a database column.
+	totpActive bool
 }
 
 // Principal is the authenticated user as other packages (posts, moderation)
@@ -178,6 +182,10 @@ type Principal struct {
 	TrainerStatus string
 	IsOfficial    bool
 	CreatedAt     time.Time
+	// TOTPEnabled reports a confirmed (active) TOTP secret. Admin/moderator
+	// routes gate on it (REQUIREMENT.md §5/§13: mandatory 2FA for staff);
+	// a pending setup or an undecryptable secret counts as not enabled.
+	TOTPEnabled bool
 }
 
 // RequireAuth is the session middleware for other packages' routes.
@@ -206,8 +214,26 @@ func (s *Service) OptionalAuth(c fiber.Ctx) error {
 	if err != nil || u.Status != "active" {
 		return c.Next()
 	}
+	s.markTOTPActive(u)
 	c.Locals(localsUser, u)
 	return c.Next()
+}
+
+// markTOTPActive resolves the pending/active marker inside the encrypted
+// TOTP secret onto the user struct. Decrypt failure leaves it false
+// (fail closed for staff gating).
+func (s *Service) markTOTPActive(u *user) {
+	_, active, err := s.totpState(u)
+	u.totpActive = err == nil && active
+}
+
+// TOTPEnabled reports whether an encrypted TOTP secret value (as stored in
+// users.totp_secret_encrypted) is a confirmed, active secret. Other
+// packages (admin user lists) use it instead of guessing from presence:
+// a pending setup is present but not enabled.
+func (s *Service) TOTPEnabled(encrypted *string) bool {
+	_, active, err := s.totpState(&user{TOTPSecretEnc: encrypted})
+	return err == nil && active
 }
 
 // CSRFOriginCheck is the Origin-check middleware for other packages' routes.
@@ -224,7 +250,7 @@ func PrincipalFrom(c fiber.Ctx) *Principal {
 		Role: u.Role, Status: u.Status, Username: u.Username,
 		DisplayName: u.DisplayName, TrustLevel: u.TrustLevel,
 		TrainerStatus: u.TrainerStatus, IsOfficial: u.IsOfficial,
-		CreatedAt: u.CreatedAt,
+		CreatedAt: u.CreatedAt, TOTPEnabled: u.totpActive,
 	}
 }
 
@@ -388,6 +414,7 @@ func (s *Service) authenticate(c fiber.Ctx) bool {
 	} else {
 		_, _ = s.pool.Exec(ctx, `update sessions set last_seen_at = now() where id = $1::uuid`, sessionID)
 	}
+	s.markTOTPActive(u)
 	c.Locals(localsUser, u)
 	c.Locals(localsSession, sessionID)
 	return true

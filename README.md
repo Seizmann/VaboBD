@@ -6,7 +6,7 @@ VaboBD ([vabobd.top](https://vabobd.top)) is a Bangla community blogging platfor
 
 ## Status
 
-**Backend foundation.** Completed so far: repository foundation (roadmap step 1), database schema + migrations + seed categories (step 2), and backend foundation (step 3 — Fiber app, config, health/readiness, logging, database pool, sqlc, Docker, deploy script). Auth, posts, media, email, wallet, editor, and UI are not implemented yet.
+**Live, building out.** Roadmap steps 1–9 are done and deployed (main-web on Vercel at vabobd.top, Go backend on the home server behind Cloudflare Tunnel at api.vabobd.top): foundation, schema, backend, auth, posts API, media pipeline, main web, editor, engagement. Step 10 (moderation + admin SPA, `docs/admin.md`) is in this branch/PR. Search, email sending, wallet/payouts, MCP, legal pages, hardening, and launch remain.
 
 - Product requirements and roadmap: [`REQUIREMENT.md`](REQUIREMENT.md)
 - Agent and contributor rules: [`AGENTS.md`](AGENTS.md)
