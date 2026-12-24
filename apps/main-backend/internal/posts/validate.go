@@ -201,10 +201,12 @@ type tagInput struct {
 type cursor struct {
 	PublishedNano int64  `json:"p"`
 	ID            string `json:"i"`
-	// HotViews is the last row's valid-view count for sort=hot. Cursors
-	// minted before the hot-rank change carried a float hot_score here;
-	// they now fail to decode and listPosts answers 400 invalid_cursor.
-	HotViews int64 `json:"h,omitempty"`
+	// HotScore is the last row's hot score for sort=hot. Cursors minted
+	// before the first hot-rank change carried a float here and fail to
+	// decode (400 invalid_cursor); cursors from the views-only era carry
+	// a view count in the same field and simply paginate from a stale
+	// position once, which is harmless.
+	HotScore int64 `json:"h,omitempty"`
 }
 
 func encodeCursor(c cursor) string {
