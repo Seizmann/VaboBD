@@ -54,8 +54,20 @@ func earningAmount(validViews, ratePer1000, remainderIn int64) (amount, remainde
 // holdEligible reports whether a pending earning day may leave hold:
 // day <= today(Dhaka) - holdDays.
 func holdEligible(day, today time.Time, holdDays int64) bool {
-	cutoff := today.AddDate(0, 0, -int(holdDays))
+	cutoff := today.AddDate(0, 0, -clampDays(holdDays))
 	return !day.After(cutoff)
+}
+
+// clampDays bounds a settings day count before int conversion
+// (settings are admin input; 10 years is beyond any sane hold).
+func clampDays(days int64) int {
+	if days < 0 {
+		return 0
+	}
+	if days > 3650 {
+		return 3650
+	}
+	return int(days)
 }
 
 // ProcessOnce runs one earning + hold-release cycle. Exported for tests.
@@ -237,7 +249,7 @@ func (s *Service) creditEarningDay(ctx context.Context, cand earningCandidate, s
 // processHoldReleases approves or reverses pending earning rows whose
 // hold has elapsed, oldest first.
 func (s *Service) processHoldReleases(ctx context.Context, set walletSettings, today time.Time) error {
-	cutoff := today.AddDate(0, 0, -int(set.HoldDays))
+	cutoff := today.AddDate(0, 0, -clampDays(set.HoldDays))
 	var errs []error
 	for batch := 0; batch < jobMaxBatches; batch++ {
 		rows, err := s.pool.Query(ctx, `
