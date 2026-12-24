@@ -1,7 +1,7 @@
 // Package wallet implements roadmap step 13 (REQUIREMENT.md §9): public
 // view counting, valid-view qualification, daily Vabna earning with
 // remainder carry, the 30-day hold with reversal, wallet/ledger reads, and
-// the admin exchange-rate controls. Payouts are step 14.
+// the admin exchange-rate controls, and payouts (step 14, payout.go).
 //
 // Money rules (§9.2): integer Vabna / poisha only, never floats;
 // wallet_ledger is append-only with a unique idempotency key per entry;
@@ -79,6 +79,15 @@ func (s *Service) Register(app *fiber.App) {
 	g.Post("/posts/:slug/view", s.auth.OptionalAuth, s.recordView)
 
 	g.Get("/me/wallet", s.auth.RequireAuth, s.myWallet)
+	g.Get("/me/payout-methods", s.auth.RequireAuth, s.listPayoutMethods)
+	g.Post("/me/payout-methods", s.auth.RequireAuth, s.createPayoutMethod)
+	g.Get("/me/payout-methods/:id", s.auth.RequireAuth, s.getPayoutMethod)
+	g.Patch("/me/payout-methods/:id", s.auth.RequireAuth, s.updatePayoutMethod)
+	g.Delete("/me/payout-methods/:id", s.auth.RequireAuth, s.deletePayoutMethod)
+	g.Post("/me/payouts", s.auth.RequireAuth, s.createPayout)
+	g.Get("/me/payouts", s.auth.RequireAuth, s.listMyPayouts)
+	g.Get("/me/payouts/:id", s.auth.RequireAuth, s.getMyPayout)
+	g.Post("/me/payouts/:id/cancel", s.auth.RequireAuth, s.cancelPayout)
 	g.Get("/me/wallet/ledger", s.auth.RequireAuth, s.myLedger)
 	g.Get("/me/earning", s.auth.RequireAuth, s.myEarning)
 
@@ -87,6 +96,16 @@ func (s *Service) Register(app *fiber.App) {
 	admin.Get("/overview", s.adminOverview)
 	admin.Get("/exchange-rates", s.adminRateHistory)
 	admin.Post("/exchange-rate", s.requireAdmin, s.adminSetRate)
+
+	// Payouts: admin-only including reads (moderators cannot touch
+	// money, §4.1). requireStaff already enforced staff + TOTP.
+	payouts := app.Group("/api/v1/admin/payouts",
+		s.auth.CSRFOriginCheck, s.auth.RequireAuth, s.requireStaff, s.requireAdmin)
+	payouts.Get("/", s.adminListPayouts)
+	payouts.Get("/:id", s.adminGetPayout)
+	payouts.Post("/:id/approve", s.adminApprovePayout)
+	payouts.Post("/:id/complete", s.adminCompletePayout)
+	payouts.Post("/:id/reject", s.adminRejectPayout)
 }
 
 // --- shared helpers (same envelope as auth/posts/admin) ---
@@ -190,40 +209,7 @@ func parseSettingInt(raw []byte) (int64, bool) {
 }
 
 func (s *Service) settings(ctx context.Context) walletSettings {
-	out := defaultSettings()
-	rows, err := s.pool.Query(ctx, `
-		select key, value from settings where key in (
-		  'earning_vabna_per_1000_valid_views', 'earning_hold_days',
-		  'valid_view_seconds', 'payout_min_vabna_mobile',
-		  'payout_min_vabna_bank')`)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var key string
-		var raw []byte
-		if err := rows.Scan(&key, &raw); err != nil {
-			continue
-		}
-		v, ok := parseSettingInt(raw)
-		if !ok {
-			continue
-		}
-		switch key {
-		case "earning_vabna_per_1000_valid_views":
-			out.VabnaPer1000Views = v
-		case "earning_hold_days":
-			out.HoldDays = v
-		case "valid_view_seconds":
-			out.ValidViewSeconds = v
-		case "payout_min_vabna_mobile":
-			out.MinPayoutMobile = v
-		case "payout_min_vabna_bank":
-			out.MinPayoutBank = v
-		}
-	}
-	return out
+	return s.settingsQ(ctx, s.pool)
 }
 
 type exchangeRate struct {
@@ -241,21 +227,7 @@ type exchangeRate struct {
 // forward-only: past earning_daily amounts (in Vabna) never move, and a
 // future payout locks the rate at request time (step 14).
 func (s *Service) currentRate(ctx context.Context) exchangeRate {
-	var r exchangeRate
-	err := s.pool.QueryRow(ctx, `
-		select id::text, bdt_poisha_per_100_vabna, effective_at, reason, created_at
-		from exchange_rates
-		where effective_at <= $1
-		order by effective_at desc, created_at desc
-		limit 1`, s.now()).Scan(&r.ID, &r.BDTPoishaPer100Vabna, &r.EffectiveAt, &r.Reason, &r.CreatedAt)
-	if err != nil {
-		// Seeded by migration 20261223000004; fallback keeps reads sane.
-		return exchangeRate{
-			BDTPoishaPer100Vabna: defaultRatePoishaPer100,
-			EffectiveAt:          time.Unix(0, 0).UTC(),
-		}
-	}
-	return r
+	return s.currentRateQ(ctx, s.pool)
 }
 
 // approxPoisha converts Vabna to poisha at a rate, integer floor:

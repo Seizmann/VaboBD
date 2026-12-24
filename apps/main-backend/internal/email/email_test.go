@@ -68,6 +68,7 @@ func TestRenderAllTemplates(t *testing.T) {
 		"trainer_approved":   {"founding": true},
 		"trainer_rejected":   {"reason": "কারণ"},
 		"payout_completed":   {"amount": "৳100", "transaction_id": "TX1"},
+		"payout_rejected":    {"amount": "৳100", "reason": "কারণ"},
 		"security_alert":     {"event": "password_changed"},
 	}
 	for tmpl, payload := range payloads {

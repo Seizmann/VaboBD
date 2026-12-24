@@ -109,7 +109,7 @@ func render(template string, payload map[string]any, origin string) (rendered, e
 		lines = append(lines, "ভালো পোস্ট লিখতে থাকুন, পরে আবার আবেদন করতে পারবেন।")
 		ctaLabel, ctaURL = "VaboBD.top-এ যান", origin
 	case "payout_completed":
-		// Producer lands with wallet/payouts (steps 13-14); template ready.
+		// Producer: wallet payout completion (step 14).
 		subject = "Payout সম্পন্ন হয়েছে — VaboBD.top"
 		heading = "Payout সম্পন্ন"
 		lines = []string{"আপনার payout পাঠানো হয়েছে।"}
@@ -119,6 +119,20 @@ func render(template string, payload map[string]any, origin string) (rendered, e
 		if ref := str(payload, "transaction_id"); ref != "" {
 			lines = append(lines, "Transaction ID: "+ref)
 		}
+		ctaLabel, ctaURL = "Wallet দেখুন", origin+"/wallet"
+	case "payout_rejected":
+		// Producer: wallet payout rejection (step 14). The debited
+		// Vabna has already been refunded to the balance.
+		subject = "Payout অনুরোধ সম্পর্কে — VaboBD.top"
+		heading = "Payout অনুরোধটি এবার সম্পন্ন করা যায়নি"
+		lines = []string{"দুঃখিত, আপনার payout অনুরোধটি এবার সম্পন্ন করা যায়নি। ভাবনাগুলো আপনার balance-এ ফেরত দেওয়া হয়েছে।"}
+		if amount := str(payload, "amount"); amount != "" {
+			lines = append(lines, "পরিমাণ: "+amount)
+		}
+		if reason := str(payload, "reason"); reason != "" {
+			lines = append(lines, "কারণ: "+reason)
+		}
+		lines = append(lines, "তথ্য ঠিক করে আবার payout অনুরোধ করতে পারবেন।")
 		ctaLabel, ctaURL = "Wallet দেখুন", origin+"/wallet"
 	case "security_alert":
 		subject = "VaboBD.top — account security alert"
