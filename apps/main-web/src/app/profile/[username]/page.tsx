@@ -56,7 +56,7 @@ export default async function ProfilePage({ params }: Props) {
       </div>
       <Section title="পোস্টসমূহ">
         <PostList items={page.posts} emptyText="এখনো কোনো পোস্ট প্রকাশ হয়নি।" />
-        <LoadMore initialCursor={page.next_cursor} query={{ author: username }} />
+        <LoadMore initialCursor={page.next_cursor} query={{ author: username }} initialIds={page.posts.map((p) => p.id)} />
       </Section>
     </main>
   );

@@ -23,7 +23,7 @@ export default async function CategoryPage({ params }: Props) {
       <Section title={cat?.name ?? slug}>
         {cat?.description ? <p style={{ marginBottom: 16 }}>{cat.description}</p> : null}
         <PostList items={page.posts} emptyText="এই ক্যাটাগরিতে এখনো পোস্ট নেই।" />
-        <LoadMore initialCursor={page.next_cursor} query={{ category: slug }} />
+        <LoadMore initialCursor={page.next_cursor} query={{ category: slug }} initialIds={page.posts.map((p) => p.id)} />
       </Section>
     </main>
   );

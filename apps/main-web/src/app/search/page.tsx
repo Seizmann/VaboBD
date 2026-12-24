@@ -39,6 +39,7 @@ export default async function SearchPage({ searchParams }: Props) {
               initialCursor={result.next_cursor}
               query={{ q: query }}
               endpoint="/api/v1/search"
+              initialIds={result.posts.map((p) => p.id)}
             />
           </>
         ) : (

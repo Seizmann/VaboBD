@@ -24,6 +24,7 @@ import {
   type Post,
 } from "@/lib/api";
 import { Blocks } from "@/components/blocks";
+import { expirePostCache } from "@/app/actions";
 import { BlockFields, BlockStyleControls, ImageUpload, type EditorBlock } from "./block-fields";
 
 let uid = 0;
@@ -63,6 +64,7 @@ export function WriteEditor() {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [publishedSlug, setPublishedSlug] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -102,7 +104,18 @@ export function WriteEditor() {
     try {
       let id = s.postId;
       if (id) {
-        await apiRequest("PATCH", `/api/v1/posts/${id}`, payload);
+        const data = await apiRequest<{ post: Post }>(
+          "PATCH",
+          `/api/v1/posts/${id}`,
+          payload,
+        );
+        // Editing a live post: expire its cached article body so the
+        // change is visible immediately, not after the 60s window.
+        if (data.post?.status === "published" && data.post.slug) {
+          setPublishedSlug(data.post.slug);
+          await expirePostCache(data.post.slug).catch(() => {});
+          router.refresh();
+        }
       } else {
         const data = await apiRequest<{ post: Post }>("POST", "/api/v1/posts", payload);
         id = data.post.id;
@@ -262,9 +275,16 @@ export function WriteEditor() {
       setStatus(data.post.status ?? "");
       try { localStorage.removeItem(backupKey); } catch { /* ignore */ }
       if (data.post.status === "published") {
-        setNotice(`প্রকাশিত হয়েছে! /post/${data.post.slug}`);
+        setPublishedSlug(data.post.slug);
+        setNotice("প্রকাশিত হয়েছে!");
+        // Lists/counts are no-store; expiring the article tag plus a
+        // router refresh makes the post appear everywhere right away
+        // (home, category, tag, author profile, my-posts).
+        await expirePostCache(data.post.slug).catch(() => {});
+        router.refresh();
       } else {
         setNotice("জমা হয়েছে — moderator review-এর পর প্রকাশিত হবে।");
+        router.refresh();
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "জমা দেওয়া যায়নি।");
@@ -300,7 +320,22 @@ export function WriteEditor() {
         </p>
       ) : null}
       {status === "pending" ? <p className="form-success">এই পোস্ট review-তে আছে।</p> : null}
-      {notice ? <p className="form-success" role="status">{notice}</p> : null}
+      {notice ? (
+        <p className="form-success" role="status">
+          {notice}{" "}
+          {publishedSlug ? (
+            <>
+              <Link href={`/post/${publishedSlug}`} style={{ fontWeight: 700 }}>
+                পোস্টটি দেখুন
+              </Link>{" "}
+              ·{" "}
+              <Link href="/" style={{ fontWeight: 700 }}>
+                হোমে দেখুন
+              </Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
 
       <div className={`write-grid view-${view}`}>
