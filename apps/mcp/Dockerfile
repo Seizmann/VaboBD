@@ -13,6 +13,7 @@ COPY apps/mcp apps/mcp
 RUN pnpm --filter @vabobd/mcp build
 
 FROM node:24-alpine
+LABEL org.opencontainers.image.source="https://github.com/Seizmann/VaboBD"
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /repo/apps/mcp/dist/index.js ./index.js
