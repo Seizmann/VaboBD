@@ -47,16 +47,30 @@ function Rich({ block }: { block: Block }) {
 
 const SHADOWS = ["none", "0 2px 14px rgba(60,45,20,.12)", "0 8px 28px rgba(60,45,20,.18)", "0 16px 44px rgba(60,45,20,.26)"];
 
+// Blocks with their own surface (button pill, divider line, code panel,
+// media) must not get the theme panel wrapper: it turned a button into a
+// full-width coloured slab and a divider into an empty gold box, and the
+// inner surface then hid the theme-coloured text (white on white).
+const SELF_SURFACED = new Set(["button", "divider", "code", "html", "image", "gallery"]);
+// Gradient-text animation only works on bare text; on a themed panel or a
+// block with its own background it makes the text transparent/invisible.
+const GRADIENT_TEXT = new Set(["paragraph", "heading"]);
+
 /** Animation preset + theme/align/radius/shadow wrapper (editor pickers). */
 function blockStyle(block: Block): { className: string; style: CSSProperties } {
   const theme = BLOCK_THEMES.find((t) => t.id === block.theme);
-  const themed = theme && theme.id !== "none";
+  const themed = Boolean(theme && theme.id !== "none" && !SELF_SURFACED.has(block.type));
+  const animation =
+    block.animation && block.animation !== "none" &&
+    !(block.animation === "gradient" && (themed || !GRADIENT_TEXT.has(block.type)))
+      ? `anim-${block.animation}`
+      : "";
   return {
-    className: block.animation && block.animation !== "none" ? `anim-${block.animation}` : "",
+    className: [animation, themed ? "block-themed" : ""].filter(Boolean).join(" "),
     style: {
       textAlign: block.align,
-      ...(themed
-        ? { background: theme.background, color: theme.color, padding: "18px 20px", borderRadius: block.radius ?? 18 }
+      ...(themed && theme
+        ? { background: theme.background, color: theme.color, padding: "18px 20px", borderRadius: block.radius ?? 18, margin: "22px 0" }
         : block.radius
           ? { borderRadius: block.radius }
           : {}),
