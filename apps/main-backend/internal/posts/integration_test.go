@@ -338,9 +338,10 @@ func listIDs(t *testing.T, body map[string]any) []string {
 	return ids
 }
 
-// Hot = most valid earning views in the last 7 Dhaka calendar days
-// (today + previous 6). Old valid views and recent invalid views must
-// not count; zero-recent-view posts fall back to recency.
+// Hot score = valid_views*1 + likes*5 + comments*10 over the last 7
+// Dhaka calendar days (today + previous 6). Engagement outside the
+// window, invalid views and hidden comments must not count; zero-score
+// posts fall back to recency.
 func TestIntegrationHotSortRecentValidViews(t *testing.T) {
 	pool, app := setup(t)
 	ctx := context.Background()
@@ -385,6 +386,40 @@ func TestIntegrationHotSortRecentValidViews(t *testing.T) {
 	seedViews(idC, "c-invalid", 5, 0, false)
 	// D: no views at all.
 
+	// Likes/comments in and out of the window. Scores after this:
+	// A = 5 views + 1 comment = 15, C = 2 views + 2 likes = 12,
+	// B = 0 (old likes/comments/views excluded), D = 0.
+	// Weighting proof: A's single comment (10) beats C's two likes (10)
+	// only via A's extra views; C's likes lift it above its 2 views.
+	seedEngagement := func(postID string, likes, comments int, daysAgo int, commentStatus string) {
+		for i := 0; i < likes; i++ {
+			var likerID string
+			if err := pool.QueryRow(ctx, `
+				insert into users (email) values ($1) returning id::text`,
+				fmt.Sprintf("hotlike-%s-%s-%d-%d@example.com", runSuffix, postID[:8], daysAgo, i)).Scan(&likerID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `
+				insert into post_likes (post_id, user_id, created_at)
+				values ($1::uuid, $2::uuid, now() - ($3 || ' days')::interval)`,
+				postID, likerID, fmt.Sprint(daysAgo)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i := 0; i < comments; i++ {
+			if _, err := pool.Exec(ctx, `
+				insert into comments (post_id, author_id, body, status, created_at)
+				values ($1::uuid, $2::uuid, 'hot seed', $3, now() - ($4 || ' days')::interval)`,
+				postID, authorID, commentStatus, fmt.Sprint(daysAgo)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	seedEngagement(idA, 0, 1, 0, "visible")
+	seedEngagement(idA, 0, 3, 0, "hidden") // hidden comments never count
+	seedEngagement(idC, 2, 0, 1, "visible")
+	seedEngagement(idB, 4, 2, 8, "visible") // outside the window
+
 	guest := &client{t: t, app: app}
 	base := "/api/v1/posts?sort=hot&author=hotowner" + runSuffix
 	status, body, _ := guest.do("GET", base, "")
@@ -393,7 +428,7 @@ func TestIntegrationHotSortRecentValidViews(t *testing.T) {
 	}
 	want := []string{idA, idC, idD, idB}
 	if got := listIDs(t, body); fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("hot order = %v, want %v (A=5 recent valid, C=2, D=0 newer, B=0 recent)", got, want)
+		t.Fatalf("hot order = %v, want %v (A=15, C=12, D=0 newer, B=0 recent)", got, want)
 	}
 
 	// Cursor pagination over the same ranking: no duplicates or skips.

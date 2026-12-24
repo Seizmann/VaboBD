@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -132,17 +133,24 @@ type postItem struct {
 	authorID   string
 	categoryID string
 	plainText  string
-	// recentValidViews ranks sort=hot; never serialized.
-	recentValidViews int64
-	deletedAt        *time.Time
+	// hotScore ranks sort=hot; never serialized.
+	hotScore  int64
+	deletedAt *time.Time
 }
 
-const postSelect = `
+// Hot-score weights, interpolated into postSelect below.
+const (
+	hotWeightValidView = 1
+	hotWeightLike      = 5
+	hotWeightComment   = 10
+)
+
+var postSelect = fmt.Sprintf(`
 select p.id::text, p.title, p.slug, p.excerpt, p.status,
   c.name, c.slug, p.author_id::text, p.category_id::text,
   pr.username, pr.display_name, pr.avatar_media_id::text, pr.is_verified,
   p.featured_media_id::text, p.is_featured, p.is_ai_generated,
-  p.view_count, hv.recent_valid_views, p.published_at, p.created_at, p.updated_at,
+  p.view_count, hv.hot_score, p.published_at, p.created_at, p.updated_at,
   p.block_json, p.plain_text, p.rendered_html, p.rejection_reason, p.deleted_at,
   coalesce((select array_agg(t.slug order by t.slug) from post_tags pt
             join tags t on t.id = pt.tag_id where pt.post_id = p.id), '{}'),
@@ -151,16 +159,35 @@ select p.id::text, p.title, p.slug, p.excerpt, p.status,
 from posts p
 join categories c on c.id = p.category_id
 join profiles pr on pr.user_id = p.author_id
--- Hot rank: valid earning views in the last 7 Asia/Dhaka calendar days
--- (today + previous 6; view_date is a Dhaka date, see wallet.views).
--- The lateral alias is usable in both ORDER BY and the cursor WHERE, and
--- the partial index (post_id, view_date) where is_valid serves the count.
--- Zero-view posts count 0 and fall back to recency in the hot order.
+-- Hot score (owner decision 2026-12-24): engagement in the last 7
+-- Asia/Dhaka calendar days (today + previous 6), weighted by strength:
+--   score = valid_views*1 + likes*5 + comments*10
+-- A valid view (30s+ active read) is the base signal; a like is a
+-- deliberate endorsement worth several reads; a visible comment is the
+-- strongest signal, worth two likes. The 7-day window itself provides
+-- freshness, so no extra time decay is applied. Weights are the
+-- hotWeight* constants below, interpolated into this query.
+-- Window start is Dhaka midnight 6 days ago; view_date is a Dhaka date
+-- (see wallet.views), likes/comments compare created_at to the same
+-- instant. Per-post counts ride existing indexes: post_earning_views
+-- (post_id, view_date) partial, post_likes PK (post_id, user_id),
+-- comments (post_id, created_at). Zero-score posts fall back to
+-- recency in the hot order, so Hot never empties.
 left join lateral (
-  select count(*) as recent_valid_views from post_earning_views pev
-  where pev.post_id = p.id and pev.is_valid
-    and pev.view_date >= (now() at time zone 'Asia/Dhaka')::date - 6
-) hv on true `
+  select
+    (select count(*) from post_earning_views pev
+      where pev.post_id = p.id and pev.is_valid
+        and pev.view_date >= (now() at time zone 'Asia/Dhaka')::date - 6) * %d
+    + (select count(*) from post_likes pl
+        where pl.post_id = p.id
+          and pl.created_at >= ((now() at time zone 'Asia/Dhaka')::date - 6)
+                                at time zone 'Asia/Dhaka') * %d
+    + (select count(*) from comments cm
+        where cm.post_id = p.id and cm.status = 'visible'
+          and cm.created_at >= ((now() at time zone 'Asia/Dhaka')::date - 6)
+                                at time zone 'Asia/Dhaka') * %d
+    as hot_score
+) hv on true `, hotWeightValidView, hotWeightLike, hotWeightComment)
 
 func scanPost(row pgx.Row) (*postItem, error) {
 	var p postItem
@@ -169,7 +196,7 @@ func scanPost(row pgx.Row) (*postItem, error) {
 		&p.Category.Name, &p.Category.Slug, &p.authorID, &p.categoryID,
 		&p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarMediaID,
 		&p.Author.IsVerified, &p.FeaturedMediaID, &p.IsFeatured, &p.IsAIGenerated,
-		&p.ViewCount, &p.recentValidViews, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt,
+		&p.ViewCount, &p.hotScore, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt,
 		&p.BlockJSON, &p.plainText, &p.RenderedHTML, &p.RejectionReason, &p.deletedAt,
 		&tags, &p.LikeCount, &p.CommentCount)
 	if err != nil {
@@ -311,9 +338,9 @@ func (s *Service) listPosts(c fiber.Ctx) error {
 			return writeErr(c, fiber.StatusBadRequest, "invalid_cursor", "Invalid cursor")
 		}
 		if sort == "hot" {
-			args = append(args, cur.HotViews, cursorTime(cur), cur.ID)
+			args = append(args, cur.HotScore, cursorTime(cur), cur.ID)
 			n := len(args)
-			where = append(where, "(hv.recent_valid_views, p.published_at, p.id) < ($"+strconv.Itoa(n-2)+", $"+strconv.Itoa(n-1)+", $"+strconv.Itoa(n)+"::uuid)")
+			where = append(where, "(hv.hot_score, p.published_at, p.id) < ($"+strconv.Itoa(n-2)+", $"+strconv.Itoa(n-1)+", $"+strconv.Itoa(n)+"::uuid)")
 		} else {
 			args = append(args, cursorTime(cur), cur.ID)
 			n := len(args)
@@ -322,7 +349,7 @@ func (s *Service) listPosts(c fiber.Ctx) error {
 	}
 	order := "p.published_at desc, p.id desc"
 	if sort == "hot" {
-		order = "hv.recent_valid_views desc, p.published_at desc, p.id desc"
+		order = "hv.hot_score desc, p.published_at desc, p.id desc"
 	}
 	args = append(args, limit+1)
 	query := postSelect + "where " + strings.Join(where, " and ") +
@@ -348,7 +375,7 @@ func (s *Service) listPosts(c fiber.Ctx) error {
 	if len(items) > limit {
 		last := items[limit-1]
 		items = items[:limit]
-		cur := cursor{ID: last.ID, HotViews: last.recentValidViews}
+		cur := cursor{ID: last.ID, HotScore: last.hotScore}
 		if last.PublishedAt != nil {
 			cur.PublishedNano = last.PublishedAt.UnixNano()
 		}
