@@ -164,8 +164,9 @@ GitHub branch protection for `main` [DEFAULT, owner to enable]: require PR, requ
 - **Moderator** — content moderation only. Cannot touch money, Vabna rates, or payouts [DEFAULT].
 - **Admin** — everything, including settings, rates, payouts.
 - **Official account** — publishes AI/MCP posts. Posts carry a small AI label [DECISION]; exact wording [DEFAULT]: `VaboBD Official · AI সহায়তায় তৈরি`.
+- **Verified account** — carries a green verified badge next to the name (profile, post author card, comments, post lists). Granted and revoked by admins **and** moderators [DECISION, owner 2026-12-24]. It is a recognition badge only: it grants no publishing, moderation, or earning privilege. Not to be confused with email verification.
 
-Trainer status, trust level, and moderator/admin role are three independent axes. Never collapse them into one enum.
+Trainer status, trust level, moderator/admin role, and verified status are four independent axes. Never collapse them into one enum.
 
 ### 4.2 Hybrid trust model [DECISION]
 
@@ -181,6 +182,11 @@ Trainer status, trust level, and moderator/admin role are three independent axes
 ### 4.3 Founding Trainers [DECISION: concept; DEFAULT: numbers]
 
 Launch includes Founding Trainer recruitment alongside AI seed content. [DEFAULT] First 50 approved Trainers receive a permanent Founding Trainer badge that cannot be earned later.
+
+### 4.4 Profile editing and verified badge [DECISION, owner 2026-12-24]
+
+- A user edits **only their own** profile: profile picture (upload/change/remove through the backend image pipeline, §8), display name, and bio. The Edit Profile option appears only on the user's own profile; other profiles show Follow. Username changes stay on the existing cooldown flow (§5).
+- The verified badge (§4.1) is selected by staff: admins and moderators grant/revoke it from the admin panel. Every grant/revoke is audit-logged and notified to the account holder. Verified status is stored on the profile with who granted it and when.
 
 ---
 
@@ -257,7 +263,7 @@ Supabase PostgreSQL. Migrations in `supabase/migrations/`, applied through the S
 
 ### 7.1 Tables [DEFAULT structure]
 
-**User/auth:** `users` (email, Argon2id hash, email verified, role, status), `profiles` (username, display name, avatar, bio, trainer badge, trust level, approved post count), `sessions` (hashed token, device info, expiry, revoke state), `oauth_accounts`, `auth_tokens` (hashed single-use verification/reset), `trainer_applications`.
+**User/auth:** `users` (email, Argon2id hash, email verified, role, status), `profiles` (username, display name, avatar, bio, trainer badge, trust level, verified badge + granted-by/at, approved post count), `sessions` (hashed token, device info, expiry, revoke state), `oauth_accounts`, `auth_tokens` (hashed single-use verification/reset), `trainer_applications`.
 
 **Content:** `posts` (author, title, slug, category, status, block JSON, cached HTML, plain text, excerpt, featured image, view count, hot score, featured flag, published time), `post_revisions`, `categories` (name, slug, description, order; no image/icon), `tags`, `post_tags`.
 
@@ -372,7 +378,7 @@ Money rules: integer smallest-unit accounting only, never floats; earning only f
 
 **Stack [DECISION]:** `apps/admin` is a React + Vite + TypeScript client-side SPA (owner decision, 2026-12-23). The admin panel needs no SSR/SEO. It is built to static files (`dist/`), served from Vercel with SPA fallback rewrites (every route serves `index.html`), and marked `noindex`. It uses the shared session cookie on `.vabobd.top`; API calls are sent with credentials plus the same CSRF Origin checks as the rest of the app, and authorization stays enforced in Go. Shared `packages/ui`, `packages/blocks`, and `packages/api-client` apply to admin as well. No database or storage secrets in the admin environment.
 
-[DEFAULT] Sections: dashboard (today's posts/users/views, pending review, payout requests, storage usage); moderation (approve/reject with reason, reports, comment hide, featured selection); users (trust level, Trainer applications, suspend/ban); Vabna/payout (rate changes with history, payout approval + transaction ID, ledger inspection); settings (trust thresholds, daily limits, earning rate, hold, minimum payout, valid-view seconds, AI daily limit, MCP emergency switch); search insight (zero-result searches); system (backend health, backup status, email queue, audit log).
+[DEFAULT] Sections: dashboard (today's posts/users/views, pending review, payout requests, storage usage); moderation (approve/reject with reason, reports, comment hide, featured selection); users (trust level, Trainer applications, suspend/ban, verified badge grant/revoke — the one user mutation moderators may also perform [DECISION, owner 2026-12-24]); Vabna/payout (rate changes with history, payout approval + transaction ID, ledger inspection); settings (trust thresholds, daily limits, earning rate, hold, minimum payout, valid-view seconds, AI daily limit, MCP emergency switch); search insight (zero-result searches); system (backend health, backup status, email queue, audit log).
 
 [DEFAULT] Security: mandatory 2FA for admin/moderator; moderators cannot touch money/rates; every important action audit-logged.
 

@@ -49,7 +49,7 @@ GitHub branch protection for `main` **is enabled** (ruleset "Protect main", veri
 
 ### Users, content, and money
 
-- Trainer status, trust level, and moderator/admin role are three independent axes. Never collapse them into one enum.
+- Trainer status, trust level, moderator/admin role, and verified status (green badge, granted/revoked by admin **or** moderator, no extra privilege — owner decision 2026-12-24) are four independent axes. Never collapse them into one enum.
 - Post states: `draft → pending → published / rejected`, plus moderator `hidden`. Trusted users publish directly; new verified users' posts go to pending review. Thresholds and limits are admin-configurable settings, never hard-coded.
 - Raw code policy: prebuilt animated blocks and presets for all users; advanced blocks/theme options for Trainer/trusted users; sanitized, post-scoped custom HTML/CSS with **no JavaScript** for admin/official AI only. No raw HTML/CSS/JS for regular users.
 - Money rules: integer smallest-unit accounting only, never floats; `wallet_ledger` is append-only (entries are never edited or deleted; corrections are reversing entries; one unique idempotency key per entry); no user-to-user Vabna transfer in v1; concurrent payout requests must never double-pay (database transaction + idempotency, covered by integration tests).
