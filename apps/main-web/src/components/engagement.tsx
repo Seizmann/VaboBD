@@ -35,6 +35,7 @@ import {
   mergeById,
   removeComment,
   replaceComment,
+  followButtonLabel,
   toggleCount,
 } from "@/lib/optimistic";
 import {
@@ -324,7 +325,8 @@ export function FollowButton({
     }
     const prevFollowing = following;
     const prevCount = count;
-    // Optimistic: label, button count and profile stats move together.
+    // Optimistic: label and profile stats move together (the count
+    // itself is shown only in the stats row, not on the button).
     const next = toggleCount(prevFollowing, prevCount ?? 0);
     setPending(true);
     setFollowing(next.active);
@@ -366,12 +368,7 @@ export function FollowButton({
         disabled={pending || following === null}
         onClick={() => void toggle()}
       >
-        {following === null
-          ? "অপেক্ষা করুন…"
-          : following
-            ? "Following ✓"
-            : "Follow করুন"}
-        {count !== null ? ` · ${formatCount(count)}` : ""}
+        {followButtonLabel(following)}
       </button>
       {error ? <span className="eng-note" role="alert">{error}</span> : null}
     </span>

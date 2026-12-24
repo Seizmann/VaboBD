@@ -31,25 +31,30 @@ export default async function ProfilePage({ params }: Props) {
   return (
     <main className="column page-main">
       <div className="profile-head">
-        <Avatar name={displayName} size={84} src={profile?.avatar_url} mediaId={profile?.avatar_media_id} username={profile?.username ?? username} />
-        <h1>
-          {displayName}
+        <div className="profile-cover" aria-hidden="true" />
+        <div className="profile-avatar">
+          <Avatar name={displayName} size={104} src={profile?.avatar_url} mediaId={profile?.avatar_media_id} username={profile?.username ?? username} />
+        </div>
+        <h1 className="profile-name-row">
+          <span className="profile-name">{displayName}</span>
           <VerifiedBadge
             verified={profile?.is_verified ?? author?.is_verified}
             size={22}
           />
-          {profile?.trainer_status === "approved" ? (
+        </h1>
+        {profile?.trainer_status === "approved" ? (
+          <p className="profile-badges">
             <span className="role-badge">
               {profile.is_founding_trainer ? "Founding Trainer" : "Trainer"}
             </span>
-          ) : null}
-        </h1>
-        <p className="profile-bio">
-          @{profile?.username ?? username}
-          {profile?.bio ? ` — ${profile.bio}` : ""}
-        </p>
+          </p>
+        ) : null}
+        <p className="profile-username">@{profile?.username ?? username}</p>
+        {profile?.bio ? <p className="profile-bio">{profile.bio}</p> : null}
         {profile ? (
-          <p className="eng-note">{formatDate(profile.joined_at)} থেকে VaboBD-তে</p>
+          <p className="eng-note profile-joined">
+            {formatDate(profile.joined_at)} থেকে VaboBD-তে
+          </p>
         ) : null}
         <ProfileStats
           username={profile?.username ?? username}

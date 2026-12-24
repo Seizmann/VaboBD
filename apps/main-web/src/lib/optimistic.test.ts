@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CommentItem } from "./api";
 import {
   editCommentBody,
+  followButtonLabel,
   insertComment,
   markCommentDeleted,
   mergeById,
@@ -100,5 +101,17 @@ describe("unreadAfterRead", () => {
     expect(unreadAfterRead(5, 0, true)).toBe(0);
     expect(unreadAfterRead(5, 2, false)).toBe(3);
     expect(unreadAfterRead(1, 4, false)).toBe(0);
+  });
+});
+
+describe("followButtonLabel", () => {
+  it("shows only Follow / Following, never the follower count", () => {
+    expect(followButtonLabel(false)).toBe("Follow করুন");
+    expect(followButtonLabel(true)).toBe("Following ✓");
+    expect(followButtonLabel(null)).toBe("অপেক্ষা করুন…");
+    for (const label of [followButtonLabel(false), followButtonLabel(true)]) {
+      expect(label).not.toMatch(/[0-9০-৯]/);
+      expect(label).not.toContain("·");
+    }
   });
 });
