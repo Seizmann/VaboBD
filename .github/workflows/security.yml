@@ -101,6 +101,16 @@ jobs:
         if: steps.dockerfile.outputs.present == 'true'
         run: docker build -t vabobd-backend:scan apps/main-backend
 
+      - name: Smoke test image exec
+        if: steps.dockerfile.outputs.present == 'true'
+        run: |
+          out=$(docker run --rm vabobd-backend:scan 2>&1 || true)
+          echo "$out"
+          if echo "$out" | grep -q "no such file or directory"; then
+            echo "image binary cannot exec (dynamic linker missing?)"
+            exit 1
+          fi
+
       - name: Scan image with Trivy
         if: steps.dockerfile.outputs.present == 'true'
         uses: aquasecurity/trivy-action@v0.36.0
