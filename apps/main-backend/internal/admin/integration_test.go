@@ -539,3 +539,88 @@ func TestIntegrationAdminFlow(t *testing.T) {
 		}
 	}
 }
+
+// Verified badge (owner decision 2026-12-24): admins AND moderators grant
+// and revoke; regular users cannot; grant/revoke are idempotent with one
+// audit row + one notification per actual change.
+func TestIntegrationVerifiedBadge(t *testing.T) {
+	pool, app, password := setup(t)
+	ctx := context.Background()
+
+	adminC, adminID, _ := signupVerified(t, pool, app, "vadm", password)
+	modC, modID, _ := signupVerified(t, pool, app, "vmod", password)
+	userC, _, _ := signupVerified(t, pool, app, "vuser", password)
+	_, targetID, _ := signupVerified(t, pool, app, "vtgt", password)
+	setRole(t, pool, adminID, "admin")
+	setRole(t, pool, modID, "moderator")
+	enableTOTP(t, adminC)
+	enableTOTP(t, modC)
+
+	grant := "/api/v1/admin/users/" + targetID + "/verified-badge"
+	guest := &client{t: t, app: app}
+	if status, _, _ := guest.do("POST", grant, ""); status != 401 {
+		t.Errorf("guest grant = %d, want 401", status)
+	}
+	if status, body, _ := userC.do("POST", grant, ""); status != 403 || errCode(body) != "forbidden" {
+		t.Errorf("regular user grant = %d %v, want 403 forbidden", status, body)
+	}
+
+	// Moderator grants (the owner-decided exception to read-only mods).
+	status, body, _ := modC.do("POST", grant, "")
+	user := body["user"].(map[string]any)
+	if status != 200 || user["is_verified"] != true || user["verified_at"] == nil {
+		t.Fatalf("mod grant = %d %v", status, body)
+	}
+	// Repeat grant is a no-op: still 200, no second audit/notification.
+	if status, body, _ := adminC.do("POST", grant, ""); status != 200 ||
+		body["user"].(map[string]any)["is_verified"] != true {
+		t.Fatalf("repeat grant = %d %v", status, body)
+	}
+
+	// Admin revokes; repeat revoke is also a no-op.
+	status, body, _ = adminC.do("DELETE", grant, "")
+	user = body["user"].(map[string]any)
+	if status != 200 || user["is_verified"] != false || user["verified_at"] != nil {
+		t.Fatalf("admin revoke = %d %v", status, body)
+	}
+	if status, _, _ := modC.do("DELETE", grant, ""); status != 200 {
+		t.Fatalf("repeat revoke = %d", status)
+	}
+
+	// Exactly one audit row and one notification per actual change.
+	for action, want := range map[string]int{
+		"user.verified_badge_granted": 1,
+		"user.verified_badge_revoked": 1,
+	} {
+		var n int
+		err := pool.QueryRow(ctx,
+			`select count(*) from audit_log where entity_id = $1 and action = $2`,
+			targetID, action).Scan(&n)
+		if err != nil || n != want {
+			t.Errorf("audit %s = %d err=%v, want %d", action, n, err, want)
+		}
+	}
+	for typ, want := range map[string]int{
+		"account_verified":     1,
+		"verification_removed": 1,
+	} {
+		var n int
+		err := pool.QueryRow(ctx,
+			`select count(*) from notifications where user_id = $1::uuid and type = $2`,
+			targetID, typ).Scan(&n)
+		if err != nil || n != want {
+			t.Errorf("notification %s = %d err=%v, want %d", typ, n, err, want)
+		}
+	}
+
+	// verified_by records the granting moderator; clearing on revoke.
+	if status, _, _ := modC.do("POST", grant, ""); status != 200 {
+		t.Fatalf("mod re-grant = %d", status)
+	}
+	var verifiedBy *string
+	if err := pool.QueryRow(ctx,
+		`select verified_by::text from profiles where user_id = $1::uuid`,
+		targetID).Scan(&verifiedBy); err != nil || verifiedBy == nil || *verifiedBy != modID {
+		t.Errorf("verified_by = %v err=%v, want moderator %s", verifiedBy, err, modID)
+	}
+}

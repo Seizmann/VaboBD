@@ -93,8 +93,12 @@ func bindJSON(c fiber.Ctx, v any) bool {
 }
 
 type authorRef struct {
-	Username    string `json:"username"`
-	DisplayName string `json:"display_name"`
+	Username      string  `json:"username"`
+	DisplayName   string  `json:"display_name"`
+	AvatarMediaID *string `json:"avatar_media_id"`
+	// IsVerified is the staff-granted green badge (REQUIREMENT §4.1),
+	// not email verification.
+	IsVerified bool `json:"is_verified"`
 }
 
 type categoryRef struct {
@@ -136,7 +140,7 @@ type postItem struct {
 const postSelect = `
 select p.id::text, p.title, p.slug, p.excerpt, p.status,
   c.name, c.slug, p.author_id::text, p.category_id::text,
-  pr.username, pr.display_name,
+  pr.username, pr.display_name, pr.avatar_media_id::text, pr.is_verified,
   p.featured_media_id::text, p.is_featured, p.is_ai_generated,
   p.view_count, hv.recent_valid_views, p.published_at, p.created_at, p.updated_at,
   p.block_json, p.plain_text, p.rendered_html, p.rejection_reason, p.deleted_at,
@@ -163,8 +167,8 @@ func scanPost(row pgx.Row) (*postItem, error) {
 	var tags []string
 	err := row.Scan(&p.ID, &p.Title, &p.Slug, &p.Excerpt, &p.Status,
 		&p.Category.Name, &p.Category.Slug, &p.authorID, &p.categoryID,
-		&p.Author.Username, &p.Author.DisplayName,
-		&p.FeaturedMediaID, &p.IsFeatured, &p.IsAIGenerated,
+		&p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarMediaID,
+		&p.Author.IsVerified, &p.FeaturedMediaID, &p.IsFeatured, &p.IsAIGenerated,
 		&p.ViewCount, &p.recentValidViews, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt,
 		&p.BlockJSON, &p.plainText, &p.RenderedHTML, &p.RejectionReason, &p.deletedAt,
 		&tags, &p.LikeCount, &p.CommentCount)

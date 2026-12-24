@@ -52,6 +52,7 @@ type mediaRow struct {
 	Height       int
 	ByteSize     int64
 	ContentHash  string
+	Purpose      string
 	AltText      string
 	CreatedAt    time.Time
 }
@@ -70,7 +71,7 @@ func (s *Service) present(m *mediaRow) fiber.Map {
 	out := fiber.Map{
 		"id": m.ID, "url": s.urlFor(m.Provider, m.StorageKey),
 		"width": m.Width, "height": m.Height, "alt_text": m.AltText,
-		"byte_size": m.ByteSize, "provider": m.Provider,
+		"byte_size": m.ByteSize, "provider": m.Provider, "purpose": m.Purpose,
 		"created_at": m.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if m.ThumbnailKey != nil {
@@ -90,12 +91,12 @@ func internalErr(c fiber.Ctx) error {
 }
 
 const mediaSelect = `select id::text, uploader_id::text, provider, storage_key, thumbnail_key,
-	width, height, byte_size, content_hash, alt_text, created_at from media `
+	width, height, byte_size, content_hash, purpose, alt_text, created_at from media `
 
 func scanMedia(row pgx.Row) (*mediaRow, error) {
 	var m mediaRow
 	err := row.Scan(&m.ID, &m.UploaderID, &m.Provider, &m.StorageKey, &m.ThumbnailKey,
-		&m.Width, &m.Height, &m.ByteSize, &m.ContentHash, &m.AltText, &m.CreatedAt)
+		&m.Width, &m.Height, &m.ByteSize, &m.ContentHash, &m.Purpose, &m.AltText, &m.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -179,9 +180,12 @@ func (s *Service) Upload(c fiber.Ctx) error {
 	sum := sha256.Sum256(proc.Main)
 	hash := hex.EncodeToString(sum[:])
 
-	// Duplicate detection: same uploader + same processed bytes.
+	// Duplicate detection: same uploader + same processed bytes + same
+	// purpose (an inline upload must not satisfy an avatar upload, whose
+	// processed bytes are a 512x512 crop and whose purpose is checked when
+	// the picture is attached to a profile).
 	existing, err := scanMedia(s.pool.QueryRow(ctx,
-		mediaSelect+`where uploader_id = $1::uuid and content_hash = $2 order by created_at limit 1`, p.ID, hash))
+		mediaSelect+`where uploader_id = $1::uuid and content_hash = $2 and purpose = $3 order by created_at limit 1`, p.ID, hash, purpose))
 	if err == nil {
 		return c.Status(fiber.StatusOK).JSON(fiber.Map{"media": s.present(existing), "duplicate": true})
 	} else if !errors.Is(err, pgx.ErrNoRows) {
@@ -214,12 +218,12 @@ func (s *Service) Upload(c fiber.Ctx) error {
 		return internalErr(c)
 	}
 	row, err := scanMedia(s.pool.QueryRow(ctx, `insert into media
-		(uploader_id, provider, storage_key, thumbnail_key, width, height, byte_size, content_hash, alt_text)
-		values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
+		(uploader_id, provider, storage_key, thumbnail_key, width, height, byte_size, content_hash, purpose, alt_text)
+		values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		returning id::text, uploader_id::text, provider, storage_key, thumbnail_key,
-			width, height, byte_size, content_hash, alt_text, created_at`,
+			width, height, byte_size, content_hash, purpose, alt_text, created_at`,
 		p.ID, s.storage.Provider(), key, thumbKey, proc.Width, proc.Height,
-		int64(len(proc.Main)), hash, altText))
+		int64(len(proc.Main)), hash, purpose, altText))
 	if err != nil {
 		_ = s.storage.Delete(ctx, key)
 		_ = s.storage.Delete(ctx, thumbKey)

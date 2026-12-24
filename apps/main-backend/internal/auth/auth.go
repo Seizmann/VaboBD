@@ -160,11 +160,16 @@ type user struct {
 	TOTPSecretEnc   *string
 	// TOTPLastUsedStep is the highest TOTP time-step ever accepted
 	// (replay protection, migration 20261224000010); nil = none yet.
-	TOTPLastUsedStep  *int64
-	Username          string
-	DisplayName       string
-	TrustLevel        string
-	TrainerStatus     string
+	TOTPLastUsedStep *int64
+	Username         string
+	DisplayName      string
+	Bio              string
+	AvatarMediaID    *string
+	TrustLevel       string
+	TrainerStatus    string
+	// IsVerified is the staff-granted verified badge (REQUIREMENT §4.1),
+	// a fourth axis beside role/trust/Trainer. Not email verification.
+	IsVerified        bool
 	UsernameChangedAt *time.Time
 	IsOfficial        bool
 	CreatedAt         time.Time
@@ -186,6 +191,7 @@ type Principal struct {
 	DisplayName   string
 	TrustLevel    string
 	TrainerStatus string
+	IsVerified    bool
 	IsOfficial    bool
 	CreatedAt     time.Time
 	// TOTPEnabled reports a confirmed (active) TOTP secret. Admin/moderator
@@ -252,7 +258,7 @@ func SetPrincipal(c fiber.Ctx, p *Principal) {
 	u := &user{
 		ID: p.ID, Email: p.Email, Role: p.Role, Status: p.Status,
 		Username: p.Username, DisplayName: p.DisplayName,
-		TrustLevel: p.TrustLevel, TrainerStatus: p.TrainerStatus,
+		TrustLevel: p.TrustLevel, TrainerStatus: p.TrainerStatus, IsVerified: p.IsVerified,
 		IsOfficial: p.IsOfficial, CreatedAt: p.CreatedAt, totpActive: p.TOTPEnabled,
 	}
 	if p.EmailVerified {
@@ -272,14 +278,15 @@ func PrincipalFrom(c fiber.Ctx) *Principal {
 		ID: u.ID, Email: u.Email, EmailVerified: u.EmailVerifiedAt != nil,
 		Role: u.Role, Status: u.Status, Username: u.Username,
 		DisplayName: u.DisplayName, TrustLevel: u.TrustLevel,
-		TrainerStatus: u.TrainerStatus, IsOfficial: u.IsOfficial,
+		TrainerStatus: u.TrainerStatus, IsVerified: u.IsVerified, IsOfficial: u.IsOfficial,
 		CreatedAt: u.CreatedAt, TOTPEnabled: u.totpActive,
 	}
 }
 
 const userSelect = `select u.id::text, u.email, u.password_hash, u.email_verified_at,
 	u.role, u.status, u.totp_secret_encrypted, u.totp_last_used_step,
-	p.username, p.display_name, p.trust_level, p.trainer_status, p.username_changed_at,
+	p.username, p.display_name, p.bio, p.avatar_media_id::text,
+	p.trust_level, p.trainer_status, p.is_verified, p.username_changed_at,
 	u.is_official, u.created_at
 	from users u join profiles p on p.user_id = u.id `
 
@@ -287,7 +294,8 @@ func scanUser(row pgx.Row) (*user, error) {
 	var u user
 	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.EmailVerifiedAt,
 		&u.Role, &u.Status, &u.TOTPSecretEnc, &u.TOTPLastUsedStep,
-		&u.Username, &u.DisplayName, &u.TrustLevel, &u.TrainerStatus, &u.UsernameChangedAt,
+		&u.Username, &u.DisplayName, &u.Bio, &u.AvatarMediaID,
+		&u.TrustLevel, &u.TrainerStatus, &u.IsVerified, &u.UsernameChangedAt,
 		&u.IsOfficial, &u.CreatedAt)
 	if err != nil {
 		return nil, err
@@ -731,24 +739,29 @@ func (s *Service) login(c fiber.Ctx) error {
 // --- handlers: session management ---
 
 type meResp struct {
-	ID                string `json:"id"`
-	Email             string `json:"email"`
-	Username          string `json:"username"`
-	DisplayName       string `json:"display_name"`
-	Role              string `json:"role"`
-	TrustLevel        string `json:"trust_level"`
-	TrainerStatus     string `json:"trainer_status"`
-	EmailVerified     bool   `json:"email_verified"`
-	HasPassword       bool   `json:"has_password"`
-	TOTPEnabled       bool   `json:"totp_enabled"`
-	TOTPSetupRequired bool   `json:"totp_setup_required"`
+	ID                string  `json:"id"`
+	Email             string  `json:"email"`
+	Username          string  `json:"username"`
+	DisplayName       string  `json:"display_name"`
+	Bio               string  `json:"bio"`
+	AvatarMediaID     *string `json:"avatar_media_id"`
+	Role              string  `json:"role"`
+	TrustLevel        string  `json:"trust_level"`
+	TrainerStatus     string  `json:"trainer_status"`
+	IsVerified        bool    `json:"is_verified"`
+	EmailVerified     bool    `json:"email_verified"`
+	HasPassword       bool    `json:"has_password"`
+	TOTPEnabled       bool    `json:"totp_enabled"`
+	TOTPSetupRequired bool    `json:"totp_setup_required"`
 }
 
 func (s *Service) meResponse(u *user) meResp {
 	_, totpActive, _ := s.totpState(u)
 	return meResp{
 		ID: u.ID, Email: u.Email, Username: u.Username, DisplayName: u.DisplayName,
+		Bio: u.Bio, AvatarMediaID: u.AvatarMediaID,
 		Role: u.Role, TrustLevel: u.TrustLevel, TrainerStatus: u.TrainerStatus,
+		IsVerified:    u.IsVerified,
 		EmailVerified: u.EmailVerifiedAt != nil, HasPassword: u.PasswordHash != nil,
 		TOTPEnabled:       totpActive,
 		TOTPSetupRequired: (u.Role == "admin" || u.Role == "moderator") && !totpActive,

@@ -9,8 +9,10 @@
 // Authorization: every route requires a session, a staff role
 // (moderator|admin), and — §5/§13 mandatory 2FA — a confirmed TOTP secret.
 // Staff without TOTP get 403 totp_setup_required on all /admin/* routes so
-// the panel can route them into TOTP setup. Moderators are read-only here;
-// every mutation is admin-only. Every admin mutation writes an audit_log
+// the panel can route them into TOTP setup. Moderators are read-only here,
+// with one owner-decided exception (2026-12-24): granting/revoking the
+// verified badge, which both admins and moderators may do. Every other
+// mutation is admin-only. Every admin mutation writes an audit_log
 // row in the same transaction as the change (plus a moderation_actions row
 // where that table's action enum has a matching value).
 package admin
@@ -66,6 +68,10 @@ func (s *Service) Register(app *fiber.App) {
 	g.Patch("/users/:id/trust-level", s.requireAdmin, s.patchUserTrustLevel)
 	g.Post("/users/:id/trainer-badge", s.requireAdmin, s.grantTrainerBadge)
 	g.Delete("/users/:id/trainer-badge", s.requireAdmin, s.revokeTrainerBadge)
+	// Verified badge: staff (admin OR moderator) — no requireAdmin here;
+	// requireStaff above already gates role + TOTP. See users.go.
+	g.Post("/users/:id/verified-badge", s.grantVerifiedBadge)
+	g.Delete("/users/:id/verified-badge", s.revokeVerifiedBadge)
 
 	g.Get("/trainer-applications", s.listTrainerApplications)
 	g.Post("/trainer-applications/:id/approve", s.requireAdmin, s.approveTrainerApplication)
@@ -115,7 +121,8 @@ func (s *Service) requireStaff(c fiber.Ctx) error {
 }
 
 // requireAdmin gates mutations (and system reads) to admins; moderators are
-// read-only in this package. Runs after requireStaff, so TOTP is settled.
+// read-only in this package except the verified badge. Runs after
+// requireStaff, so TOTP is settled.
 func (s *Service) requireAdmin(c fiber.Ctx) error {
 	p := auth.PrincipalFrom(c)
 	if p == nil || p.Role != "admin" {

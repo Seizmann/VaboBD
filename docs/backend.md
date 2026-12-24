@@ -65,7 +65,7 @@ generic; failed logins lock out progressively per IP and per IP+email
 | POST | `/signup` | `{email, username, display_name?, password, turnstile_token?}` → `201` + session; queues `email_verification` outbox mail. `409 email_taken` / `username_taken`. Turnstile enforced only when `TURNSTILE_SECRET_KEY` is set. |
 | POST | `/login` | `{email, password, totp_code?}`; `401 invalid_credentials` generic, `401 totp_required` / `totp_invalid`, `403 account_not_active`, `429 rate_limited`. |
 | POST | `/logout`, `/logout-all` | Revoke current / all sessions. |
-| GET | `/me` | User + profile + role/trust/trainer + `email_verified`, `has_password`, `totp_enabled`, `totp_setup_required` (admin/moderator without TOTP). |
+| GET | `/me` | User + profile (incl. `bio`, `avatar_media_id` for edit-form prefill) + role/trust/trainer/`is_verified` (staff-granted badge, §4.1 — not email verification) + `email_verified`, `has_password`, `totp_enabled`, `totp_setup_required` (admin/moderator without TOTP). |
 | GET | `/sessions` | Own active sessions, current marked. |
 | DELETE | `/sessions/:id` | Revoke one own session. |
 | POST | `/verify-email` | `{token}` single-use, 24h. |
@@ -144,7 +144,8 @@ replies remain); hidden comments disappear from public lists. New users
 may include at most 2 links per comment; comment rate limit 10/min/user
 (in-memory, single instance). Notifications are created on comment
 (post author), reply (parent author), like (deduped while unread),
-follow, and post approve/reject; never for self-actions. Report reasons
+follow, post approve/reject, and verified-badge grant/revoke
+(`account_verified` / `verification_removed`); never for self-actions. Report reasons
 are the schema enum; one open report per reporter+target (`409
 duplicate_report`).
 
@@ -158,7 +159,8 @@ duplicate_report`).
 | POST/DELETE | `/api/v1/posts/:slug/like` | Idempotent; returns `{liked, like_count}`. |
 | POST/DELETE | `/api/v1/posts/:slug/bookmark` | Idempotent; returns `{bookmarked}`. |
 | GET | `/api/v1/me/bookmarks` | Own bookmarked published posts, newest first. |
-| GET | `/api/v1/users/:username` | Public profile: bio, avatar id, trainer/trust, joined, post/follower/following counts, `is_following`, `is_self`. |
+| PATCH | `/api/v1/me/profile` | Own profile only (no id parameter; the row is always the session user's). Verified email required, like other writes. `{display_name?, bio?, avatar_media_id?}` — absent fields are left alone, `avatar_media_id: null` removes the picture. Display name 1–80 chars, bio ≤280 chars, plain text. A new avatar must be media the same user uploaded with `purpose=avatar`; anything else is `400 invalid_avatar`. Returns `{profile}`. The replaced picture is left for orphan cleanup. |
+| GET | `/api/v1/users/:username` | Public profile: bio, avatar id, trainer/trust/`is_verified`, joined, post/follower/following counts, `is_following`, `is_self`. Post/comment/search/bookmark author refs also carry `avatar_media_id` + `is_verified` for the green badge. |
 | POST/DELETE | `/api/v1/users/:username/follow` | No self-follow; returns `{following, follower_count}`. |
 | GET | `/api/v1/me/notifications?cursor=` | Newest first with actor + post slug/title. |
 | GET | `/api/v1/me/notifications/unread-count` | `{unread_count}` for the header bell. |
@@ -167,6 +169,16 @@ duplicate_report`).
 | GET | `/api/v1/moderation/reports?status=open` | Moderator/admin queue with target summary. |
 | POST | `/api/v1/moderation/reports/:id/resolve` | `{status: resolved\|dismissed, note?}`; closed report `409`. |
 | POST | `/api/v1/moderation/comments/:id/hide` / `unhide` | Moderator/admin. |
+
+Verified badge (owner decision 2026-12-24, REQUIREMENT §4.1/§4.4):
+`POST` / `DELETE /api/v1/admin/users/:id/verified-badge` grant and revoke
+`profiles.is_verified` (with `verified_at`/`verified_by`). Both admins and
+moderators may call them — the one exception to moderator read-only in the
+admin API; the staff gate (role + mandatory TOTP) still applies, regular
+users get `403 forbidden`. Grant/revoke are idempotent (repeating the
+current state is a no-op), write `user.verified_badge_granted` /
+`user.verified_badge_revoked` audit rows, and notify the account holder.
+The badge grants no privilege. See `docs/admin.md`.
 
 Unknown paths return `404 not_found`; unsupported methods on a known path
 return `405 method_not_allowed`; panics return `500 internal_error` after being
@@ -264,7 +276,7 @@ auto-orientation is not applied yet.
 
 | Endpoint | Auth | Notes |
 |---|---|---|
-| `POST /api/v1/media` | session, verified email | multipart `file`, `purpose` inline\|featured\|avatar, `alt_text`. 10 MB max; JPEG/PNG/WebP/GIF sniffed by content (SVG rejected); 40 MP / 12000px caps. Inline long edge ≤1600; featured exactly 1200×630 (featured = OG); avatar 512×512; thumbnail 400 wide. Duplicate (same uploader + processed hash) returns existing media `200`. Daily quota: `media_daily_upload_limit` setting (50) and 200 MB/day → `429`. |
+| `POST /api/v1/media` | session, verified email | multipart `file`, `purpose` inline\|featured\|avatar (persisted on the media row; profile editing requires `purpose=avatar`), `alt_text`. 10 MB max; JPEG/PNG/WebP/GIF sniffed by content (SVG rejected); 40 MP / 12000px caps. Inline long edge ≤1600; featured exactly 1200×630 (featured = OG); avatar 512×512; thumbnail 400 wide. Duplicate (same uploader + processed hash) returns existing media `200`. Daily quota: `media_daily_upload_limit` setting (50) and 200 MB/day → `429`. |
 | `GET /api/v1/media/:id` | public | metadata + public URLs |
 | `PATCH /api/v1/media/:id` | owner/admin | `alt_text` |
 | `DELETE /api/v1/media/:id` | owner/admin | `409 in_use` when referenced by post featured/avatar/post_id |
