@@ -73,9 +73,10 @@ async function withImages(posts: Post[]): Promise<Post[]> {
   return Promise.all(
     posts.map(async (p) => {
       if (!p.featured_media_id) return p;
-      const media = await getJSON<{ url?: string; alt_text?: string }>(
-        `/api/v1/media/${p.featured_media_id}`,
-      );
+      const data = await getJSON<{
+        media?: { url?: string; alt_text?: string };
+      }>(`/api/v1/media/${p.featured_media_id}`);
+      const media = data?.media;
       return media?.url
         ? { ...p, image_url: media.url, image_alt: media.alt_text ?? "" }
         : p;
