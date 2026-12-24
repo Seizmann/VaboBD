@@ -22,7 +22,7 @@ const app = express();
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "16mb" }));
 
-app.get("/healthz", (_req, res) => {
+app.get(["/healthz", "/health"], (_req, res) => {
   res.json({ status: "ok", service: "vabobd-mcp" });
 });
 
