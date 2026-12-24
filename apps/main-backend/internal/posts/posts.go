@@ -390,7 +390,7 @@ func canRawHTML(p *auth.Principal) bool {
 func (s *Service) slugTaken(ctx context.Context, slug, excludePostID string) bool {
 	var exists bool
 	err := s.pool.QueryRow(ctx, `
-		select exists(select 1 from posts where slug = $1 and ($2 = '' or id <> $2::uuid))
+		select exists(select 1 from posts where slug = $1 and (nullif($2, '') is null or id <> nullif($2, '')::uuid))
 		    or exists(select 1 from post_slug_redirects where old_slug = $1)`,
 		slug, excludePostID).Scan(&exists)
 	return err != nil || exists // fail closed
