@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
@@ -81,7 +82,17 @@ func setup(t *testing.T) (*pgxpool.Pool, *fiber.App) {
 	if databaseURL == "" {
 		t.Fatal("DATABASE_URL must be set for integration tests")
 	}
-	pool, err := pgxpool.New(context.Background(), databaseURL)
+	// Match production: internal/db.Open forces the simple query
+	// protocol for the Supabase transaction pooler. Testing with the
+	// default extended protocol hid a real bug where notification
+	// payloads ([]byte) were encoded as bytea and jsonb rejected
+	// every insert in production.
+	cfgPool, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgPool.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfgPool)
 	if err != nil {
 		t.Fatal(err)
 	}
