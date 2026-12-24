@@ -669,3 +669,16 @@ img, svg, video, iframe { max-width: 100%; }
 .ext-guard-cancel{flex:1;border:1px solid var(--line);background:#fff;border-radius:999px;padding:13px 18px;font-weight:700;cursor:pointer}
 .ext-guard-continue{flex:1;border:none;background:var(--green);color:#fff;border-radius:999px;padding:13px 18px;font-weight:700;cursor:pointer;word-break:break-word}
 @media print{.site-header,.site-footer,.post-share,.back-to-top,.reading-progress,.font-size-control,.post-toc{display:none!important}}
+
+/* Verified badge + edit profile (owner decision 2026-12-24) */
+.verified-badge{display:inline-flex;vertical-align:-2px;margin-left:5px;line-height:0}
+.profile-head h1 .verified-badge{vertical-align:1px}
+.author-card .verified-badge{vertical-align:0}
+.edit-profile{max-width:560px;margin:0 auto}
+.edit-avatar-row{display:flex;gap:18px;align-items:flex-start;margin-bottom:22px;flex-wrap:wrap}
+.edit-avatar-name{font-family:var(--font-serif),"Noto Serif Bengali",Georgia,serif;font-size:20px;font-weight:700}
+.edit-avatar-actions{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.edit-avatar-upload{position:relative;overflow:hidden}
+.edit-avatar-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.edit-profile .form-field textarea{min-height:96px}
+.edit-char-count{text-align:right;margin-top:6px}

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { fetchPosts, fetchProfile, formatCount, formatDate } from "@/lib/api";
-import { Avatar, PostList, Section } from "@/components/ui";
+import { Avatar, PostList, Section, VerifiedBadge } from "@/components/ui";
 import { LoadMore } from "@/components/load-more";
-import { FollowButton } from "@/components/engagement";
+import { ProfileActions } from "@/components/profile-actions";
 
 type Props = { params: Promise<{ username: string }> };
 
@@ -34,6 +34,10 @@ export default async function ProfilePage({ params }: Props) {
         <Avatar name={displayName} size={84} src={profile?.avatar_url} mediaId={profile?.avatar_media_id} username={profile?.username ?? username} />
         <h1>
           {displayName}
+          <VerifiedBadge
+            verified={profile?.is_verified ?? author?.is_verified}
+            size={22}
+          />
           {profile?.trainer_status === "approved" ? (
             <span className="role-badge">
               {profile.is_founding_trainer ? "Founding Trainer" : "Trainer"}
@@ -62,7 +66,7 @@ export default async function ProfilePage({ params }: Props) {
           </div>
         </div>
         <div className="profile-follow">
-          <FollowButton username={profile?.username ?? username} />
+          <ProfileActions username={profile?.username ?? username} />
         </div>
       </div>
       <Section title="পোস্টসমূহ">

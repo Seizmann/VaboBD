@@ -21,6 +21,7 @@ import {
   type Post,
 } from "@/lib/api";
 import { Avatar, PostList } from "./ui";
+import { VerifiedBadge } from "./verified-badge";
 
 function useMe(): Me | null | undefined {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -377,6 +378,7 @@ function CommentView({
           <Link href={`/@${comment.author.username}`} className="comment-name">
             {comment.author.display_name}
           </Link>
+          <VerifiedBadge verified={comment.author.is_verified} size={15} />
           <span className="comment-time">
             {formatDate(comment.created_at)}
             {comment.edited && !deleted ? " · সম্পাদিত" : ""}

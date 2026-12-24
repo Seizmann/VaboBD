@@ -41,6 +41,8 @@ describe("engagement", () => {
     expect(
       notificationText({ ...base, type: "post_rejected", actor: null, payload: { reason: "spam" } }),
     ).toContain("spam");
+    expect(notificationText({ ...base, type: "account_verified", actor: null })).toContain("verified");
+    expect(notificationText({ ...base, type: "verification_removed", actor: null })).toContain("সরিয়ে");
   });
 });
 
