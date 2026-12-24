@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiRequest, formatCount, formatDate } from "@/lib/api";
 import { PayoutSection } from "@/components/payout-section";
+import { WalletSkeleton } from "@/components/skeletons";
 import {
   EARNING_STATUS_LABELS,
   LEDGER_LABELS,
@@ -83,7 +84,7 @@ export function WalletPage() {
   }, [reloadKey]);
 
   if (state.kind === "loading") {
-    return <p className="eng-note">লোড হচ্ছে…</p>;
+    return <WalletSkeleton />;
   }
   if (state.kind === "guest") {
     return (

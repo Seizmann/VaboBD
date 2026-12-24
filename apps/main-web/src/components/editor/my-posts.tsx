@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest, fetchMe, formatDate, type Post } from "@/lib/api";
+import { PostListSkeleton } from "@/components/skeletons";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -50,7 +51,7 @@ export function MyPosts() {
       </p>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       {posts === null ? (
-        <p>লোড হচ্ছে…</p>
+        <PostListSkeleton rows={4} />
       ) : posts.length === 0 ? (
         <div className="empty-state">এখনো কোনো পোস্ট নেই। প্রথমটা লিখে ফেলুন!</div>
       ) : (

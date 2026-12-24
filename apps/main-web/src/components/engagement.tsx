@@ -22,6 +22,11 @@ import {
 } from "@/lib/api";
 import { Avatar, PostList, PostRow } from "./ui";
 import {
+  CommentsSkeleton,
+  NotificationsSkeleton,
+  PostListSkeleton,
+} from "./skeletons";
+import {
   editCommentBody,
   insertComment,
   markCommentDeleted,
@@ -758,6 +763,7 @@ export function Comments({ slug }: { slug: string }) {
           </button>
         </p>
       ) : null}
+      {!loaded ? <CommentsSkeleton /> : null}
       {loaded && comments.length === 0 && !error ? (
         <p className="eng-note">এখনো কোনো মন্তব্য নেই। প্রথম মন্তব্যটি আপনার হোক।</p>
       ) : null}
@@ -884,6 +890,7 @@ export function NotificationsList() {
           </button>
         </p>
       ) : null}
+      {!loaded ? <NotificationsSkeleton /> : null}
       {loaded && items.length === 0 && !error ? (
         <p className="eng-note">এখনো কোনো notification নেই।</p>
       ) : null}
@@ -981,7 +988,7 @@ export function BookmarksList() {
     }
   }
 
-  if (!loaded) return <p className="eng-note">লোড হচ্ছে...</p>;
+  if (!loaded) return <PostListSkeleton rows={4} />;
   if (error && posts.length === 0) {
     return (
       <p className="form-error" role="alert">

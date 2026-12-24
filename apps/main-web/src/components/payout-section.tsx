@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, formatCount, formatDate } from "@/lib/api";
+import { NotificationsSkeleton } from "@/components/skeletons";
 import {
   PAYOUT_METHOD_LABELS,
   PAYOUT_STATUS_LABELS,
@@ -218,7 +219,7 @@ export function PayoutSection({
     return (
       <section className="wallet-section">
         <h2 className="comments-title">Payout</h2>
-        <p className="eng-note">লোড হচ্ছে…</p>
+        <NotificationsSkeleton />
       </section>
     );
   }

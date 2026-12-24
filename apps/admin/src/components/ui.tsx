@@ -17,8 +17,23 @@ export function Alert({ kind, children }: { kind: "error" | "success" | "info"; 
   );
 }
 
+/** Table-shaped shimmer skeleton (every admin list page uses this). */
 export function Loading({ text = "লোড হচ্ছে…" }: { text?: string }) {
-  return <div className="empty-state">{text}</div>;
+  return (
+    <div role="status" aria-label={text}>
+      <span className="sr-only">{text}</span>
+      <div className="card skl-table" aria-hidden="true">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div className="skl-row" key={i}>
+            <span className="skl" style={{ width: "34%" }} />
+            <span className="skl" style={{ width: "22%" }} />
+            <span className="skl" style={{ width: "16%" }} />
+            <span className="skl" style={{ width: "12%" }} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function Empty({ text }: { text: string }) {

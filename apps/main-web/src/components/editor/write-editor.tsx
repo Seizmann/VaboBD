@@ -25,6 +25,7 @@ import {
 } from "@/lib/api";
 import { Blocks } from "@/components/blocks";
 import { expirePostCache } from "@/app/actions";
+import { EditorSkeleton } from "@/components/skeletons";
 import { BlockFields, BlockStyleControls, ImageUpload, type EditorBlock } from "./block-fields";
 
 let uid = 0;
@@ -293,7 +294,7 @@ export function WriteEditor() {
     }
   };
 
-  if (me === undefined) return <p className="ed-note" style={{ padding: 30 }}>লোড হচ্ছে…</p>;
+  if (me === undefined) return <EditorSkeleton />;
   if (!me) return null;
 
   const previewBlocks = serializeBlocks(blocks);

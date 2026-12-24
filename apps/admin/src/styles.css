@@ -185,3 +185,16 @@ textarea.input { resize: vertical; }
   .auth-card { padding: 24px 20px; }
   .page-title { font-size: 22px; }
 }
+
+/* Skeleton table rows (Loading component); reduced-motion rule above
+   stops the shimmer, leaving static blocks. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skl-table { display: grid; gap: 14px; padding: 20px; }
+.skl-row { display: flex; gap: 18px; align-items: center; }
+.skl {
+  display: block; height: 14px; border-radius: 999px;
+  background: linear-gradient(100deg, #ece2cc 40%, #f7efdb 50%, #ece2cc 60%);
+  background-size: 200% 100%;
+  animation: skl-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes skl-shimmer { from { background-position: 120% 0; } to { background-position: -80% 0; } }
