@@ -35,7 +35,7 @@ func NewService(pool *pgxpool.Pool, authSvc *auth.Service, storage Storage, urlB
 
 func (s *Service) Register(app *fiber.App) {
 	g := app.Group("/api/v1", s.auth.CSRFOriginCheck)
-	g.Post("/media", s.auth.RequireAuth, s.upload)
+	g.Post("/media", s.auth.RequireAuth, s.Upload)
 	g.Get("/media/:id", s.get)
 	g.Patch("/media/:id", s.auth.RequireAuth, s.patch)
 	g.Delete("/media/:id", s.auth.RequireAuth, s.remove)
@@ -122,7 +122,9 @@ func randomKey(now time.Time) (string, string, error) {
 	return base + ".webp", base + "-thumb.webp", nil
 }
 
-func (s *Service) upload(c fiber.Ctx) error {
+// Upload handles POST /media; also used by the internal MCP API with an
+// official-account principal set by the internal auth middleware.
+func (s *Service) Upload(c fiber.Ctx) error {
 	p := auth.PrincipalFrom(c)
 	if p == nil {
 		return writeErr(c, fiber.StatusUnauthorized, "unauthorized", "Login required")

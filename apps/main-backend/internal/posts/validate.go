@@ -233,3 +233,20 @@ func excerptFrom(plain string) string {
 	}
 	return plain
 }
+
+// Exported wrappers for the internal MCP API (step 15), which must apply
+// exactly the same validation as the public posts API.
+func ValidateBlocks(raw json.RawMessage, canRawHTML bool) (string, error) {
+	return validateBlocks(raw, canRawHTML)
+}
+func SlugifyTitle(title string) string { return slugifyTitle(title) }
+func RandomSlug() string               { return randomSlug() }
+func ExcerptFrom(plain string) string  { return excerptFrom(plain) }
+func ValidSlug(s string) bool          { return slugRe.MatchString(s) }
+func UniqueSlug(base string, taken func(string) bool) string {
+	return uniqueSlug(base, taken)
+}
+
+type TagInput = tagInput
+
+func NormalizeTags(in []string) ([]TagInput, error) { return normalizeTags(in) }

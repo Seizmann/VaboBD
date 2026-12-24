@@ -42,6 +42,12 @@ type Config struct {
 	B2Endpoint        string // e.g. s3.us-west-004.backblazeb2.com
 	B2Region          string // e.g. us-west-004
 	B2PublicBaseURL   string // optional
+	// InternalAPIToken authenticates MCP -> backend internal API (step 15).
+	// Optional; absent disables /api/v1/internal/* with 503.
+	InternalAPIToken string
+	// OfficialAIUsername optionally pins which is_official account MCP
+	// publishes as; empty = the (single) is_official user.
+	OfficialAIUsername string
 }
 
 // R2Configured reports whether the full R2 group is set.
@@ -113,6 +119,8 @@ func Load() (Config, error) {
 
 	cfg.TurnstileSecretKey = strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY"))
 
+	cfg.InternalAPIToken = strings.TrimSpace(os.Getenv("INTERNAL_API_TOKEN"))
+	cfg.OfficialAIUsername = strings.TrimSpace(os.Getenv("OFFICIAL_AI_USERNAME"))
 	cfg.BrevoAPIKey = strings.TrimSpace(os.Getenv("BREVO_API_KEY"))
 	cfg.EmailFrom = strings.TrimSpace(os.Getenv("EMAIL_FROM"))
 	if cfg.EmailFrom == "" {
