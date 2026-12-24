@@ -33,6 +33,8 @@ services:
       B2_ENDPOINT: ${B2_ENDPOINT:-}
       B2_REGION: ${B2_REGION:-}
       B2_PUBLIC_BASE_URL: ${B2_PUBLIC_BASE_URL:-}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+      OFFICIAL_AI_USERNAME: ${OFFICIAL_AI_USERNAME:-}
     ports:
       - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
     healthcheck:

@@ -240,6 +240,23 @@ func (s *Service) TOTPEnabled(encrypted *string) bool {
 // CSRFOriginCheck is the Origin-check middleware for other packages' routes.
 func (s *Service) CSRFOriginCheck(c fiber.Ctx) error { return s.csrfOriginCheck(c) }
 
+// SetPrincipal installs a principal without a session. Internal API only
+// (step 15): the caller must already have authenticated the request by
+// other means (service token) and resolved the account from the database.
+func SetPrincipal(c fiber.Ctx, p *Principal) {
+	u := &user{
+		ID: p.ID, Email: p.Email, Role: p.Role, Status: p.Status,
+		Username: p.Username, DisplayName: p.DisplayName,
+		TrustLevel: p.TrustLevel, TrainerStatus: p.TrainerStatus,
+		IsOfficial: p.IsOfficial, CreatedAt: p.CreatedAt, totpActive: p.TOTPEnabled,
+	}
+	if p.EmailVerified {
+		now := time.Now()
+		u.EmailVerifiedAt = &now
+	}
+	c.Locals(localsUser, u)
+}
+
 // PrincipalFrom returns the authenticated principal set by RequireAuth.
 func PrincipalFrom(c fiber.Ctx) *Principal {
 	u := currentUser(c)

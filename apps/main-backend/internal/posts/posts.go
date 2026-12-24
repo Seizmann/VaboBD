@@ -416,7 +416,7 @@ func (s *Service) validateFeaturedMedia(ctx context.Context, mediaID, authorID s
 	return nil
 }
 
-func setPostTags(ctx context.Context, tx pgx.Tx, postID string, tags []tagInput) error {
+func SetPostTags(ctx context.Context, tx pgx.Tx, postID string, tags []tagInput) error {
 	if _, err := tx.Exec(ctx, `delete from post_tags where post_id = $1::uuid`, postID); err != nil {
 		return err
 	}
@@ -519,7 +519,7 @@ func (s *Service) createPost(c fiber.Ctx) error {
 	if err != nil {
 		return internalErr(c)
 	}
-	if err := setPostTags(ctx, tx, postID, tags); err != nil {
+	if err := SetPostTags(ctx, tx, postID, tags); err != nil {
 		return internalErr(c)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -712,7 +712,7 @@ func (s *Service) updatePost(c fiber.Ctx) error {
 		return internalErr(c)
 	}
 	if tagsSet {
-		if err := setPostTags(ctx, tx, post.ID, tags); err != nil {
+		if err := SetPostTags(ctx, tx, post.ID, tags); err != nil {
 			return internalErr(c)
 		}
 	}

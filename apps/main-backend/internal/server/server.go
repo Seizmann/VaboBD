@@ -22,6 +22,7 @@ import (
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/buildinfo"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/config"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/engagement"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/internalapi"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/media"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/posts"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/search"
@@ -113,9 +114,11 @@ func newApp(cfg config.Config, db Pinger, authSvc *auth.Service, logger *slog.Lo
 			if err != nil {
 				logger.Error("media storage init failed", slog.String("error", err.Error()))
 			}
-			media.NewService(pool, authSvc, storage, map[string]string{
+			mediaSvc := media.NewService(pool, authSvc, storage, map[string]string{
 				"r2": cfg.R2PublicBaseURL, "b2": cfg.B2PublicBaseURL,
-			}).Register(app)
+			})
+			mediaSvc.Register(app)
+			internalapi.NewService(pool, cfg.InternalAPIToken, cfg.OfficialAIUsername, mediaSvc).Register(app)
 		}
 	}
 
