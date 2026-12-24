@@ -137,6 +137,73 @@ func TestTOTP(t *testing.T) {
 	}
 }
 
+func TestTOTPStepForReplayProtection(t *testing.T) {
+	secret, err := newTOTPSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Unix(1_700_000_100, 0) // exact step boundary + 0s into step
+	step := at.Unix() / 30
+	codeAt := func(offset time.Duration) string {
+		code, err := totpCode(secret, at.Add(offset))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	// Current-step code reports the current step.
+	if got, ok := verifyTOTPStep(secret, codeAt(0), at); !ok || got != step {
+		t.Errorf("current code: step=%d ok=%v, want %d/true", got, ok, step)
+	}
+	// Previous-step code inside the skew window reports step-1, so once
+	// the current step is consumed the older code is a replay.
+	if got, ok := verifyTOTPStep(secret, codeAt(-30*time.Second), at); !ok || got != step-1 {
+		t.Errorf("previous code: step=%d ok=%v, want %d/true", got, ok, step-1)
+	}
+	// Next-step code (fast authenticator clock) reports step+1.
+	if got, ok := verifyTOTPStep(secret, codeAt(30*time.Second), at); !ok || got != step+1 {
+		t.Errorf("next code: step=%d ok=%v, want %d/true", got, ok, step+1)
+	}
+	// The same code one step later still verifies but reports its
+	// original step — consumeTOTP rejects it as <= last used.
+	if got, ok := verifyTOTPStep(secret, codeAt(0), at.Add(30*time.Second)); !ok || got != step {
+		t.Errorf("replayed code: step=%d ok=%v, want %d/true", got, ok, step)
+	}
+	if _, ok := verifyTOTPStep(secret, "000000", at); ok && codeAt(0) != "000000" {
+		t.Error("wrong code accepted")
+	}
+	if _, ok := verifyTOTPStep(secret, "12345", at); ok {
+		t.Error("short code accepted")
+	}
+}
+
+func TestAttemptLimiterWindow(t *testing.T) {
+	l := newAttemptLimiter()
+	now := time.Now()
+	l.now = func() time.Time { return now }
+	for i := 0; i < 5; i++ {
+		if !l.allow("k", 5, time.Hour) {
+			t.Fatalf("attempt %d within limit rejected", i+1)
+		}
+	}
+	if l.allow("k", 5, time.Hour) {
+		t.Fatal("attempt over limit allowed")
+	}
+	// Other keys are independent.
+	if !l.allow("other", 5, time.Hour) {
+		t.Fatal("independent key rejected")
+	}
+	// Still capped near the end of the window; resets after it.
+	now = now.Add(59 * time.Minute)
+	if l.allow("k", 5, time.Hour) {
+		t.Fatal("allowed before window reset")
+	}
+	now = now.Add(2 * time.Minute)
+	if !l.allow("k", 5, time.Hour) {
+		t.Fatal("not reset after window")
+	}
+}
+
 func TestRateLimiterLockout(t *testing.T) {
 	l := newRateLimiter()
 	now := time.Now()

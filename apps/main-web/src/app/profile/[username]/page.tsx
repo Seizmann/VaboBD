@@ -31,7 +31,7 @@ export default async function ProfilePage({ params }: Props) {
   return (
     <main className="column page-main">
       <div className="profile-head">
-        <Avatar name={displayName} size={84} />
+        <Avatar name={displayName} size={84} src={profile?.avatar_url} mediaId={profile?.avatar_media_id} username={profile?.username ?? username} />
         <h1>
           {displayName}
           {profile?.trainer_status === "approved" ? (

@@ -11,6 +11,12 @@ Migrations live in `supabase/migrations/` and are applied in filename order:
 | `20261223000002_content_engagement.sql` | categories, tags, posts, media, comments, engagement, moderation, view tracking |
 | `20261223000003_wallet_system.sql` | wallet/earning, payouts, exchange rates, settings, audit, email, jobs, search support, RLS/privileges |
 | `20261223000004_seed_reference_data.sql` | idempotent production reference data (categories, settings, initial exchange rate) |
+| `20261223000005_media_settings.sql` | media daily upload limit setting |
+| `20261224000006_search_synonyms_seed.sql` | Bangla/Banglish search synonyms |
+| `20261224000007_payouts_cancelled.sql` | payout `cancelled` status + one-open-request index |
+| `20261224000008_mcp_oauth.sql` | MCP OAuth 2.1 authorization server tables |
+| `20261224000009_trainer_application_sample_post.sql` | optional `trainer_applications.sample_post_id` |
+| `20261224000010_totp_replay_protection.sql` | `users.totp_last_used_step` for TOTP replay protection |
 
 All migrations are additive (no destructive statements against existing data).
 

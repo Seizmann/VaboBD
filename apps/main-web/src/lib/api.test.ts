@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { errorMessage, safeNext, formatCount, formatDate, notificationText, type NotificationItem } from "./api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, apiRequest, errorMessage, safeNext, formatCount, formatDate, notificationText, type NotificationItem } from "./api";
 
 describe("errorMessage", () => {
   it("maps known codes to Bangla", () => {
@@ -55,5 +55,44 @@ describe("safeNext", () => {
     expect(safeNext("//evil.example.com/")).toBeNull();
     expect(safeNext("https://api.vabobd.top/api/v1/auth/me")).toBeNull();
     expect(safeNext(null)).toBeNull();
+  });
+});
+
+describe("apiRequest timeout (editor save hang)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("aborts a hung request with a Bangla timeout error, then retry works", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      calls += 1;
+      if (calls > 1) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ post: { id: "p1" } }), { status: 200 }),
+        );
+      }
+      // Hang until the AbortController fires, like a dead connection.
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        );
+      });
+    });
+
+    const err = await apiRequest("PATCH", "/api/v1/posts/p1", { title: "x" }, { timeoutMs: 10 })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).code).toBe("timeout");
+    expect((err as ApiError).message).toContain("আবার চেষ্টা");
+
+    // No wedged state: the very next call goes through.
+    await expect(
+      apiRequest<{ post: { id: string } }>("PATCH", "/api/v1/posts/p1", { title: "x" }, { timeoutMs: 1000 }),
+    ).resolves.toEqual({ post: { id: "p1" } });
+  });
+
+  it("still maps a plain network failure to the network error", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("fetch failed")));
+    const err = await apiRequest("GET", "/api/v1/categories").catch((e: unknown) => e);
+    expect((err as ApiError).code).toBe("network");
   });
 });

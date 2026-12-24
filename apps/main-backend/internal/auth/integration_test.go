@@ -264,7 +264,7 @@ func TestIntegrationAuthFlow(t *testing.T) {
 }
 
 func TestIntegrationTOTPAndAdminRules(t *testing.T) {
-	_, pool, app := setupIntegration(t)
+	svc, pool, app := setupIntegration(t)
 	ctx := context.Background()
 	c := &testClient{t: t, app: app}
 	status, _ := c.do("POST", "/api/v1/auth/signup",
@@ -310,11 +310,36 @@ func TestIntegrationTOTPAndAdminRules(t *testing.T) {
 	if status != 401 || errCode(body) != "totp_invalid" {
 		t.Errorf("login wrong totp = %d %+v", status, body)
 	}
-	code, _ = totpCode(secret, time.Now())
+	// Replay protection: the code spent at confirm cannot log in.
+	status, body = fresh.do("POST", "/api/v1/auth/login",
+		`{"email":"admin@example.com","password":"password123","totp_code":"`+code+`"}`)
+	if status != 401 || errCode(body) != "totp_invalid" {
+		t.Errorf("login replaying confirm code = %d %+v, want 401 totp_invalid", status, body)
+	}
+	// The next step's code is accepted (advance the service clock so
+	// the test does not wait out a real 30s step).
+	svc.now = func() time.Time { return time.Now().Add(31 * time.Second) }
+	code, _ = totpCode(secret, time.Now().Add(31*time.Second))
 	status, _ = fresh.do("POST", "/api/v1/auth/login",
 		`{"email":"admin@example.com","password":"password123","totp_code":"`+code+`"}`)
 	if status != 200 {
-		t.Errorf("login with totp = %d", status)
+		t.Errorf("login with next-step totp = %d", status)
+	}
+	// And that login code cannot be replayed for a second login.
+	again := &testClient{t: t, app: app}
+	status, body = again.do("POST", "/api/v1/auth/login",
+		`{"email":"admin@example.com","password":"password123","totp_code":"`+code+`"}`)
+	if status != 401 || errCode(body) != "totp_invalid" {
+		t.Errorf("login replaying login code = %d %+v, want 401 totp_invalid", status, body)
+	}
+	var lastStep *int64
+	if err := pool.QueryRow(ctx,
+		`select totp_last_used_step from users where email = 'admin@example.com'`).
+		Scan(&lastStep); err != nil {
+		t.Fatal(err)
+	}
+	if lastStep == nil || *lastStep < time.Now().Unix()/30 {
+		t.Errorf("totp_last_used_step = %v, want at least the current step", lastStep)
 	}
 }
 

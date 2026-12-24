@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiPost, apiRequest, fetchMe, type Me } from "@/lib/api";
+import { Avatar } from "./avatar";
 
 export function HeaderAuth() {
   const router = useRouter();
@@ -57,7 +58,8 @@ export function HeaderAuth() {
       <Link href="/wallet" className="auth-login">
         ভাবনা
       </Link>
-      <Link href={`/@${me.username}`} className="auth-login">
+      <Link href={`/@${me.username}`} className="auth-login auth-profile">
+        <Avatar name={me.display_name} size={26} src={me.avatar_url} mediaId={me.avatar_media_id} username={me.username} />
         {me.display_name}
       </Link>
       <button

@@ -35,11 +35,12 @@ const (
 
 // Service holds auth dependencies. One instance per process.
 type Service struct {
-	cfg     config.Config
-	pool    *pgxpool.Pool
-	limiter *rateLimiter
-	now     func() time.Time
-	http    *http.Client
+	cfg      config.Config
+	pool     *pgxpool.Pool
+	limiter  *rateLimiter
+	attempts *attemptLimiter
+	now      func() time.Time
+	http     *http.Client
 
 	googleAuthURL  string
 	googleTokenURL string
@@ -53,7 +54,8 @@ type Service struct {
 
 func NewService(cfg config.Config, pool *pgxpool.Pool) *Service {
 	return &Service{
-		cfg: cfg, pool: pool, limiter: newRateLimiter(), now: time.Now,
+		cfg: cfg, pool: pool, limiter: newRateLimiter(),
+		attempts: newAttemptLimiter(), now: time.Now,
 		http:           &http.Client{Timeout: 10 * time.Second},
 		googleAuthURL:  "https://accounts.google.com/o/oauth2/v2/auth",
 		googleTokenURL: "https://oauth2.googleapis.com/token",
@@ -149,13 +151,16 @@ func bindJSON(c fiber.Ctx, v any) bool {
 }
 
 type user struct {
-	ID                string
-	Email             string
-	PasswordHash      *string
-	EmailVerifiedAt   *time.Time
-	Role              string
-	Status            string
-	TOTPSecretEnc     *string
+	ID              string
+	Email           string
+	PasswordHash    *string
+	EmailVerifiedAt *time.Time
+	Role            string
+	Status          string
+	TOTPSecretEnc   *string
+	// TOTPLastUsedStep is the highest TOTP time-step ever accepted
+	// (replay protection, migration 20261224000010); nil = none yet.
+	TOTPLastUsedStep  *int64
 	Username          string
 	DisplayName       string
 	TrustLevel        string
@@ -273,7 +278,7 @@ func PrincipalFrom(c fiber.Ctx) *Principal {
 }
 
 const userSelect = `select u.id::text, u.email, u.password_hash, u.email_verified_at,
-	u.role, u.status, u.totp_secret_encrypted,
+	u.role, u.status, u.totp_secret_encrypted, u.totp_last_used_step,
 	p.username, p.display_name, p.trust_level, p.trainer_status, p.username_changed_at,
 	u.is_official, u.created_at
 	from users u join profiles p on p.user_id = u.id `
@@ -281,7 +286,7 @@ const userSelect = `select u.id::text, u.email, u.password_hash, u.email_verifie
 func scanUser(row pgx.Row) (*user, error) {
 	var u user
 	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.EmailVerifiedAt,
-		&u.Role, &u.Status, &u.TOTPSecretEnc,
+		&u.Role, &u.Status, &u.TOTPSecretEnc, &u.TOTPLastUsedStep,
 		&u.Username, &u.DisplayName, &u.TrustLevel, &u.TrainerStatus, &u.UsernameChangedAt,
 		&u.IsOfficial, &u.CreatedAt)
 	if err != nil {
@@ -323,8 +328,45 @@ func (s *Service) storeTOTPSecret(ctx context.Context, userID, secret string, ac
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `update users set totp_secret_encrypted = $1, updated_at = now() where id = $2::uuid`, enc, userID)
+	if active {
+		// Confirming keeps the step the confirm code just consumed, so
+		// that code cannot be replayed at login.
+		_, err = s.pool.Exec(ctx, `update users set totp_secret_encrypted = $1, updated_at = now() where id = $2::uuid`, enc, userID)
+		return err
+	}
+	// A new pending secret starts with a clean replay slate: steps
+	// consumed under a previous secret must not block confirmation.
+	_, err = s.pool.Exec(ctx, `update users set totp_secret_encrypted = $1, totp_last_used_step = null, updated_at = now() where id = $2::uuid`, enc, userID)
 	return err
+}
+
+// consumeTOTP verifies a code and atomically claims its time-step:
+// the code is accepted only if its step is newer than every step
+// accepted before for this user. A replayed code (same step, or an
+// older skew-window step after a newer one was used) is rejected
+// exactly like a wrong code. The conditional UPDATE is the race guard
+// — two concurrent requests with the same code cannot both claim it.
+func (s *Service) consumeTOTP(ctx context.Context, u *user, secret, code string) (bool, error) {
+	step, ok := verifyTOTPStep(secret, code, s.now())
+	if !ok {
+		return false, nil
+	}
+	if u.TOTPLastUsedStep != nil && step <= *u.TOTPLastUsedStep {
+		return false, nil
+	}
+	tag, err := s.pool.Exec(ctx, `
+		update users set totp_last_used_step = $1, updated_at = now()
+		where id = $2::uuid
+		  and (totp_last_used_step is null or totp_last_used_step < $1)`,
+		step, u.ID)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil // lost a concurrent claim: replay
+	}
+	u.TOTPLastUsedStep = &step
+	return true, nil
 }
 
 // --- sessions ---
@@ -530,6 +572,12 @@ func (s *Service) signup(c fiber.Ctx) error {
 	if !validPassword(req.Password) {
 		return writeErr(c, fiber.StatusBadRequest, "invalid_password", "Password must be 8-128 characters")
 	}
+	// Attempt caps before the expensive captcha/password hashing:
+	// per IP (generous, shared NAT) and per IP+email.
+	if !s.attempts.allow("signup-ip:"+c.IP(), signupAttemptsPerIPPerHour, time.Hour) ||
+		!s.attempts.allow("signup:"+c.IP()+":"+req.Email, signupAttemptsPerIPEmailPerHour, time.Hour) {
+		return writeErr(c, fiber.StatusTooManyRequests, "rate_limited", "Too many attempts; try again later")
+	}
 	if s.cfg.TurnstileSecretKey != "" {
 		if err := s.verifyTurnstile(c.Context(), req.TurnstileToken, c.IP()); err != nil {
 			return writeErr(c, fiber.StatusBadRequest, "turnstile_failed", "Captcha verification failed")
@@ -662,7 +710,11 @@ func (s *Service) login(c fiber.Ctx) error {
 		if strings.TrimSpace(req.TOTPCode) == "" {
 			return writeErr(c, fiber.StatusUnauthorized, "totp_required", "Enter your 2FA code")
 		}
-		if !verifyTOTP(secret, req.TOTPCode, s.now()) {
+		accepted, err := s.consumeTOTP(ctx, u, secret, req.TOTPCode)
+		if err != nil {
+			return internalErr(c)
+		}
+		if !accepted {
 			s.limiter.fail(ipKey)
 			s.limiter.fail(emailKey)
 			return writeErr(c, fiber.StatusUnauthorized, "totp_invalid", "2FA code is incorrect")
@@ -805,6 +857,10 @@ func (s *Service) resendVerification(c fiber.Ctx) error {
 	if s.limiter.locked(key) {
 		return writeErr(c, fiber.StatusTooManyRequests, "rate_limited", "Too many attempts; try again later")
 	}
+	if !s.attempts.allow("resend-ip:"+c.IP(), resendAttemptsPerIPPerHour, time.Hour) ||
+		!s.attempts.allow("resend-user:"+u.ID, resendAttemptsPerUserPerHour, time.Hour) {
+		return writeErr(c, fiber.StatusTooManyRequests, "rate_limited", "Too many attempts; try again later")
+	}
 	s.limiter.fail(key) // counts attempts; locks after 5
 	if err := s.queueAuthEmail(c.Context(), s.pool, u.ID, u.Email, "email_verification",
 		"email_verification", "/verify-email", verifyLifetime); err != nil {
@@ -820,7 +876,13 @@ func (s *Service) forgotPassword(c fiber.Ctx) error {
 	_ = bindJSON(c, &req)
 	email := normalizeEmail(req.Email)
 	key := "forgot:" + c.IP() + ":" + email
-	if !s.limiter.locked(key) && validEmail(email) {
+	// Attempt caps: per IP stops reset-mail spraying across addresses;
+	// per email (across IPs) stops mail-bombing one victim. Over-cap
+	// requests still get the generic response below — silently, so the
+	// endpoint never reveals whether an account exists.
+	withinCaps := s.attempts.allow("forgot-ip:"+c.IP(), forgotAttemptsPerIPPerHour, time.Hour) &&
+		s.attempts.allow("forgot-email:"+email, forgotAttemptsPerEmailPerHour, time.Hour)
+	if withinCaps && !s.limiter.locked(key) && validEmail(email) {
 		s.limiter.fail(key)
 		if u, err := s.userByEmail(c.Context(), email); err == nil && u.Status == "active" {
 			_ = s.queueAuthEmail(c.Context(), s.pool, u.ID, u.Email, "password_reset",
@@ -964,7 +1026,12 @@ func (s *Service) totpConfirm(c fiber.Ctx) error {
 	if active {
 		return c.JSON(fiber.Map{"status": "ok"})
 	}
-	if !verifyTOTP(secret, req.Code, s.now()) {
+	// Consume the step so the confirm code cannot be replayed at login.
+	accepted, err := s.consumeTOTP(c.Context(), u, secret, req.Code)
+	if err != nil {
+		return internalErr(c)
+	}
+	if !accepted {
 		return writeErr(c, fiber.StatusUnauthorized, "totp_invalid", "2FA code is incorrect")
 	}
 	if err := s.storeTOTPSecret(c.Context(), u.ID, secret, true); err != nil {
@@ -995,11 +1062,16 @@ func (s *Service) totpDisable(c fiber.Ctx) error {
 	if !active {
 		return c.JSON(fiber.Map{"status": "ok"})
 	}
-	if !verifyTOTP(secret, req.Code, s.now()) {
+	// A code already spent at login cannot also disable 2FA.
+	accepted, err := s.consumeTOTP(c.Context(), u, secret, req.Code)
+	if err != nil {
+		return internalErr(c)
+	}
+	if !accepted {
 		return writeErr(c, fiber.StatusUnauthorized, "totp_invalid", "2FA code is incorrect")
 	}
 	if _, err := s.pool.Exec(c.Context(),
-		`update users set totp_secret_encrypted = null, updated_at = now() where id = $1::uuid`,
+		`update users set totp_secret_encrypted = null, totp_last_used_step = null, updated_at = now() where id = $1::uuid`,
 		u.ID); err != nil {
 		return internalErr(c)
 	}

@@ -16,13 +16,12 @@ package wallet
 // At most one open (pending/approved) request per user — checked under
 // the wallet lock and enforced by a partial unique index.
 //
-// Method details are stored as a JSON payload in
-// payout_methods.encrypted_payload. NOTE: per the step-14 owner
-// instruction the payload is currently stored unencrypted (only the
-// masked value is ever shown in list responses; the full number is
-// returned only to the owner and to admins on the payout detail).
-// REQUIREMENT.md §9.2 wants encryption at rest with
-// PAYOUT_ENCRYPTION_KEY before real money moves — see docs/payouts.md.
+// Method details are stored in payout_methods.encrypted_payload,
+// AES-256-GCM encrypted under PAYOUT_ENCRYPTION_KEY (step 17;
+// payout_crypto.go). Pre-encryption plaintext rows stay readable and
+// are re-encrypted on owner/admin detail reads. Only the masked value
+// is ever shown in list responses; the full number is returned only to
+// the owner and to admins on the payout detail. See docs/payouts.md.
 
 import (
 	"context"
@@ -150,14 +149,7 @@ type payoutMethodResponse struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-func decodePayload(raw []byte) methodPayload {
-	var p methodPayload
-	_ = json.Unmarshal(raw, &p)
-	return p
-}
-
-func methodResponse(id, methodType, masked string, raw []byte, created, updated time.Time, full bool) payoutMethodResponse {
-	p := decodePayload(raw)
+func methodResponse(id, methodType, masked string, p methodPayload, created, updated time.Time, full bool) payoutMethodResponse {
 	out := payoutMethodResponse{
 		ID: id, MethodType: methodType, MaskedValue: masked,
 		AccountName: p.AccountName, BankName: p.BankName,
@@ -193,7 +185,17 @@ func (s *Service) listPayoutMethods(c fiber.Ctx) error {
 		if err := rows.Scan(&id, &methodType, &masked, &raw, &created, &updated); err != nil {
 			return internalErr(c)
 		}
-		items = append(items, methodResponse(id, methodType, masked, raw, created, updated, false))
+		// Name fields come from the decrypted payload; the account
+		// number/branch never enter a list response. A row that will
+		// not decrypt (e.g. wrong key after rotation) is listed with
+		// empty name fields rather than failing the whole list — the
+		// masked value still identifies it, and the detail endpoint
+		// surfaces the error.
+		payload, _, err := s.decodeMethodPayload(p.ID, raw)
+		if err != nil {
+			payload = methodPayload{}
+		}
+		items = append(items, methodResponse(id, methodType, masked, payload, created, updated, false))
 	}
 	if rows.Err() != nil {
 		return internalErr(c)
@@ -212,7 +214,10 @@ func (s *Service) createPayoutMethod(c fiber.Ctx) error {
 	if code != "" {
 		return writeErr(c, fiber.StatusBadRequest, code, message)
 	}
-	raw, err := json.Marshal(payload)
+	raw, err := s.encodeMethodPayload(p.ID, payload)
+	if errors.Is(err, errPayoutNotConfigured) {
+		return payoutNotConfigured(c)
+	}
 	if err != nil {
 		return internalErr(c)
 	}
@@ -253,7 +258,7 @@ func (s *Service) createPayoutMethod(c fiber.Ctx) error {
 	}
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 		"payout_method": methodResponse(id, strings.ToLower(strings.TrimSpace(in.MethodType)),
-			masked, raw, created, updated, true),
+			masked, payload, created, updated, true),
 	})
 }
 
@@ -278,8 +283,16 @@ func (s *Service) getPayoutMethod(c fiber.Ctx) error {
 	if err != nil {
 		return internalErr(c)
 	}
+	payload, legacy, err := s.decodeMethodPayload(p.ID, raw)
+	if err != nil {
+		// Wrong/missing key or corrupt row: plain 500, no detail leak.
+		return internalErr(c)
+	}
+	if legacy {
+		s.migrateLegacyPayload(c.Context(), id, p.ID, raw, payload)
+	}
 	return c.JSON(fiber.Map{
-		"payout_method": methodResponse(id, methodType, masked, raw, created, updated, true),
+		"payout_method": methodResponse(id, methodType, masked, payload, created, updated, true),
 	})
 }
 
@@ -311,7 +324,10 @@ func (s *Service) updatePayoutMethod(c fiber.Ctx) error {
 	if code != "" {
 		return writeErr(c, fiber.StatusBadRequest, code, message)
 	}
-	raw, err := json.Marshal(payload)
+	raw, err := s.encodeMethodPayload(p.ID, payload)
+	if errors.Is(err, errPayoutNotConfigured) {
+		return payoutNotConfigured(c)
+	}
 	if err != nil {
 		return internalErr(c)
 	}
@@ -360,7 +376,7 @@ func (s *Service) updatePayoutMethod(c fiber.Ctx) error {
 		return internalErr(c)
 	}
 	return c.JSON(fiber.Map{
-		"payout_method": methodResponse(id, methodType, masked, raw, created, updated, true),
+		"payout_method": methodResponse(id, methodType, masked, payload, created, updated, true),
 	})
 }
 
