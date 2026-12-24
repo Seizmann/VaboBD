@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/email"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/notify"
 )
 
@@ -190,6 +191,8 @@ func (s *Service) approveTrainerApplication(c fiber.Ctx) error {
 	}
 	notify.Notify(ctx, s.pool, applicantID, actor.ID, "trainer_approved", nil, nil,
 		map[string]any{"founding": currentFounding})
+	email.Enqueue(ctx, s.pool, applicantID, "trainer_approved",
+		map[string]any{"founding": currentFounding})
 	updated, err := s.applicationByID(ctx, appID)
 	if err != nil {
 		return internalErr(c)
@@ -241,6 +244,8 @@ func (s *Service) rejectTrainerApplication(c fiber.Ctx) error {
 		return internalErr(c)
 	}
 	notify.Notify(ctx, s.pool, applicantID, actor.ID, "trainer_rejected", nil, nil,
+		map[string]any{"reason": reason})
+	email.Enqueue(ctx, s.pool, applicantID, "trainer_rejected",
 		map[string]any{"reason": reason})
 	updated, err := s.applicationByID(ctx, appID)
 	if err != nil {

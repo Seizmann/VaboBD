@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/auth"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/email"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/notify"
 )
 
@@ -886,6 +887,8 @@ func (s *Service) approvePost(c fiber.Ctx) error {
 	}
 	notify.Notify(ctx, s.pool, post.authorID, auth.PrincipalFrom(c).ID,
 		"post_approved", &post.ID, nil, map[string]any{"title": post.Title, "slug": post.Slug})
+	email.Enqueue(ctx, s.pool, post.authorID, "post_approved",
+		map[string]any{"title": post.Title, "slug": post.Slug})
 	s.maybeAutoTrust(ctx, post.authorID)
 	updated, err := s.postByID(ctx, post.ID)
 	if err != nil {
@@ -946,6 +949,8 @@ func (s *Service) rejectPost(c fiber.Ctx) error {
 	}
 	notify.Notify(c.Context(), s.pool, post.authorID, auth.PrincipalFrom(c).ID,
 		"post_rejected", &post.ID, nil,
+		map[string]any{"title": post.Title, "slug": post.Slug, "reason": reason})
+	email.Enqueue(c.Context(), s.pool, post.authorID, "post_rejected",
 		map[string]any{"title": post.Title, "slug": post.Slug, "reason": reason})
 	updated, err := s.postByID(c.Context(), post.ID)
 	if err != nil {
