@@ -89,8 +89,10 @@ other profiles keep Follow) leading to `/settings/profile` (login
 required, `noindex`, robots-disallowed): profile picture
 upload/change/remove with preview (backend image pipeline,
 `purpose=avatar`, JPEG/PNG/WebP/GIF ≤10 MB), display name (1–80 chars)
-and bio (≤280 chars) with character counts. Save uploads a chosen
-picture first, then `PATCH /api/v1/me/profile` with only the changed
+and bio (≤280 chars) with character counts. A chosen picture uploads
+immediately (preview shows the server-processed image; an abandoned
+upload is orphan-cleanup eligible), then save sends
+`PATCH /api/v1/me/profile` with only the changed
 fields (`avatar_media_id: null` removes the picture); success returns to
 `/@username`. Email-unverified accounts see a verify-first notice (the
 backend gates the write like comments/posts/uploads). Verified accounts

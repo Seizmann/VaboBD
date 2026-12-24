@@ -1,9 +1,10 @@
 "use client";
 
 // /settings/profile form (owner decision 2026-12-24, REQUIREMENT §4.4):
-// own display name, bio, and profile picture. The picture uploads through
-// the backend image pipeline (purpose=avatar) on save, then
-// PATCH /api/v1/me/profile attaches it; the backend re-validates
+// own display name, bio, and profile picture. A chosen picture uploads
+// immediately through the backend image pipeline (purpose=avatar) so the
+// preview is the server-processed image; PATCH /api/v1/me/profile then
+// attaches it on save. The backend re-validates
 // everything and only ever edits the session user's own profile.
 
 import { useEffect, useRef, useState } from "react";
@@ -38,8 +39,8 @@ export function EditProfile() {
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
   const [avatarMediaId, setAvatarMediaId] = useState<string | null>(null);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -70,13 +71,6 @@ export function EditProfile() {
     };
   }, [router]);
 
-  // Revoke the local object URL when it is replaced or the form unmounts.
-  useEffect(() => {
-    return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
-
   if (me === undefined || (me && !initial)) return <p>লোড হচ্ছে…</p>;
   if (!me || !initial) {
     return (
@@ -87,10 +81,10 @@ export function EditProfile() {
     );
   }
 
-  const hasPicture = !!pendingFile || !!avatarMediaId;
+  const hasPicture = !!avatarMediaId;
 
-  function chooseFile(file: File | undefined) {
-    if (!file) return;
+  async function chooseFile(file: File | undefined) {
+    if (!file || uploading) return;
     const problem = validateAvatarFile(file);
     if (problem) {
       setError(problem);
@@ -98,14 +92,28 @@ export function EditProfile() {
     }
     setError("");
     setNotice("");
-    setPendingFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+    setUploading(true);
+    try {
+      const uploaded = await uploadMedia(file, "avatar");
+      setAvatarMediaId(uploaded.id);
+      setPreviewUrl(uploaded.thumbnail_url ?? uploaded.url);
+      setNotice("ছবি তৈরি — সেভ করলে profile-এ বসবে।");
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "ছবি আপলোড করা যায়নি। আবার চেষ্টা করুন।",
+      );
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
   }
 
   function removePicture() {
-    setPendingFile(null);
     setPreviewUrl(null);
     setAvatarMediaId(null);
+    setNotice("");
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -121,15 +129,10 @@ export function EditProfile() {
     setError("");
     setNotice("");
     try {
-      let nextAvatarId = avatarMediaId;
-      if (pendingFile) {
-        const uploaded = await uploadMedia(pendingFile, "avatar");
-        nextAvatarId = uploaded.id;
-      }
       const patch = buildProfilePatch(initial, {
         displayName,
         bio,
-        avatarMediaId: nextAvatarId,
+        avatarMediaId,
       });
       if (isEmptyPatch(patch)) {
         setNotice("কোনো বদল হয়নি।");
@@ -165,8 +168,8 @@ export function EditProfile() {
           name={displayName || me.display_name}
           size={84}
           src={previewUrl}
-          mediaId={pendingFile ? null : avatarMediaId}
-          username={!pendingFile && avatarMediaId ? me.username : null}
+          mediaId={previewUrl ? null : avatarMediaId}
+          username={!previewUrl && avatarMediaId ? me.username : null}
         />
         <div>
           <p className="edit-avatar-name">
@@ -176,13 +179,13 @@ export function EditProfile() {
           <p className="eng-note">@{me.username}</p>
           <div className="edit-avatar-actions">
             <label className="like-btn edit-avatar-upload">
-              ছবি বদলান
+              {uploading ? "আপলোড হচ্ছে…" : "ছবি বদলান"}
               <input
                 ref={fileRef}
                 type="file"
                 accept={AVATAR_ACCEPT}
                 aria-label="Profile ছবি বেছে নিন"
-                disabled={busy || !me.email_verified}
+                disabled={busy || uploading || !me.email_verified}
                 onChange={(e) => chooseFile(e.target.files?.[0])}
               />
             </label>
@@ -236,7 +239,7 @@ export function EditProfile() {
         <button
           type="submit"
           className="like-btn active"
-          disabled={busy || !me.email_verified}
+          disabled={busy || uploading || !me.email_verified}
         >
           {busy ? "সেভ হচ্ছে…" : "সেভ করুন"}
         </button>
