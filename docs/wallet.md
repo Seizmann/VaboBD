@@ -2,7 +2,7 @@
 
 Roadmap step 13 (REQUIREMENT.md §9). Trainers earn **Vabna (ভাবনা)** from
 valid views on their published posts. Payouts (methods, requests,
-approval) are step 14; balances accumulate until then.
+approval, manual payment) are step 14 — see `docs/payouts.md`.
 
 ## Rules (owner decisions, §9.1/§9.3)
 
@@ -19,7 +19,7 @@ Settings and the initial exchange rate are seeded by migration
 are admin-configurable (settings page / wallet rate form). Rate changes
 insert a new append-only `exchange_rates` row effective immediately —
 **forward-only**: past `earning_daily` amounts (in Vabna) and ledger
-entries never move; a payout will lock the rate at request time (step 14).
+entries never move; a payout locks the rate at request time (step 14).
 
 ## Views
 

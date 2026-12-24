@@ -6,7 +6,7 @@ VaboBD ([vabobd.top](https://vabobd.top)) is a Bangla community blogging platfor
 
 ## Status
 
-**Live, building out.** Roadmap steps 1–9 are done and deployed (main-web on Vercel at vabobd.top, Go backend on the home server behind Cloudflare Tunnel at api.vabobd.top): foundation, schema, backend, auth, posts API, media pipeline, main web, editor, engagement. Step 10 (moderation + admin SPA, `docs/admin.md`) is done. Step 11 (search, `docs/search.md`) is done. Step 12 (email via Brevo, `docs/email.md`) is done. Step 13 (wallet/Vabna earning, `docs/wallet.md`) is in this branch/PR. Payouts, MCP, legal pages, hardening, and launch remain.
+**Live, building out.** Roadmap steps 1–9 are done and deployed (main-web on Vercel at vabobd.top, Go backend on the home server behind Cloudflare Tunnel at api.vabobd.top): foundation, schema, backend, auth, posts API, media pipeline, main web, editor, engagement. Step 10 (moderation + admin SPA, `docs/admin.md`) is done. Step 11 (search, `docs/search.md`) is done. Step 12 (email via Brevo, `docs/email.md`) is done. Step 13 (wallet/Vabna earning, `docs/wallet.md`) is done. Step 14 (payouts, `docs/payouts.md`) is in this branch/PR. MCP, legal pages, hardening, and launch remain.
 
 - Product requirements and roadmap: [`REQUIREMENT.md`](REQUIREMENT.md)
 - Agent and contributor rules: [`AGENTS.md`](AGENTS.md)
