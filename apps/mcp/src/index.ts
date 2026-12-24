@@ -4,7 +4,7 @@
 // token the owner configures in the MCP client. No DB credentials here.
 import { timingSafeEqual } from "node:crypto";
 import express from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Backend } from "./backend.js";
 import { createMcpServer } from "./server.js";
@@ -16,9 +16,13 @@ const bearerToken = process.env.MCP_BEARER_TOKEN ?? "";
 
 const backend = new Backend({ baseUrl: backendUrl, internalToken });
 const app = express();
+// Manufact terminates TLS in front of the container and sets
+// X-Forwarded-For; without trust proxy express-rate-limit throws
+// ERR_ERL_UNEXPECTED_X_FORWARDED_FOR and the process dies.
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "16mb" }));
 
-app.get("/healthz", (_req, res) => {
+app.get(["/healthz", "/health"], (_req, res) => {
   res.json({ status: "ok", service: "vabobd-mcp" });
 });
 
