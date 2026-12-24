@@ -74,8 +74,14 @@ Raw `html` blocks render as escaped text until a sanitizer lands
 Post page: like/bookmark (optimistic), comment count, report form,
 threaded comments (reply one level, edit/delete own, report others),
 follow button on the author card. Header shows a notification bell with
-unread badge plus bookmarks link when logged in. `/notifications` lists
-notifications (click marks read, "সব পড়া হয়েছে" marks all) and
+unread badge plus bookmarks link when logged in; the bell and an open
+`/notifications` list poll the unread/list endpoints every 30s while
+the tab is visible (plus refetch on navigation/focus), so a comment,
+like, or follow from someone else appears without a manual refresh.
+`/notifications` lists every notification type in Bangla (engagement,
+post approve/reject, trainer, payout, verified badge) with links to
+the post/comment, profile, wallet, or My Posts as applicable (click
+marks read, "সব পড়া হয়েছে" marks all) and
 `/bookmarks` lists saved posts; both redirect to login when
 unauthenticated and are robots-disallowed. `/@username` now uses the
 public profile endpoint (bio, trainer badge, post/follower/following

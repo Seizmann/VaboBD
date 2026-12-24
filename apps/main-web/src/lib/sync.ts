@@ -31,3 +31,15 @@ export function dispatchCommentCount(slug: string, count: number): void {
     }),
   );
 }
+
+/** How often the header bell / notifications list re-check the server
+ *  while the tab is visible. Comment/like/follow notifications created
+ *  by other people must appear without a manual refresh or navigation;
+ *  30s keeps that near-live without request storms on slow mobile data. */
+export const UNREAD_POLL_MS = 30_000;
+
+/** Poll only while the tab is actually being looked at (pure;
+ *  unit-tested). Hidden tabs catch up via the visibility/focus refetch. */
+export function shouldPollUnread(visibilityState: string): boolean {
+  return visibilityState === "visible";
+}

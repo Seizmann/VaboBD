@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiRequest, errorMessage, resolvePostImages, safeNext, formatCount, formatDate, notificationText, type NotificationItem, type Post } from "./api";
+import { ApiError, apiRequest, errorMessage, resolvePostImages, safeNext, formatCount, formatDate, notificationHref, notificationText, type NotificationItem, type Post } from "./api";
 
 describe("errorMessage", () => {
   it("maps known codes to Bangla", () => {
@@ -43,6 +43,42 @@ describe("engagement", () => {
     ).toContain("spam");
     expect(notificationText({ ...base, type: "account_verified", actor: null })).toContain("verified");
     expect(notificationText({ ...base, type: "verification_removed", actor: null })).toContain("সরিয়ে");
+    // Trainer / payout / application types must not fall through to
+    // the generic label.
+    expect(notificationText({ ...base, type: "trainer_approved", actor: null })).toContain("Trainer");
+    expect(
+      notificationText({ ...base, type: "trainer_approved", actor: null, payload: { founding: true } }),
+    ).toContain("Founding Trainer");
+    expect(
+      notificationText({ ...base, type: "trainer_rejected", actor: null, payload: { reason: "কম পোস্ট" } }),
+    ).toContain("কম পোস্ট");
+    expect(notificationText({ ...base, type: "trainer_revoked", actor: null })).toContain("সরিয়ে");
+    expect(notificationText({ ...base, type: "trainer_application_submitted" })).toContain("আবেদন");
+    expect(notificationText({ ...base, type: "payout_approved", actor: null })).toContain("payout");
+    expect(
+      notificationText({
+        ...base, type: "payout_completed", actor: null,
+        payload: { amount: "৳50", transaction_id: "ABC123" },
+      }),
+    ).toContain("ABC123");
+    expect(
+      notificationText({ ...base, type: "payout_rejected", actor: null, payload: { reason: "ভুল নম্বর" } }),
+    ).toContain("ভুল নম্বর");
+  });
+  it("links notifications to the right place", () => {
+    const base: NotificationItem = {
+      id: "1", type: "comment", payload: {}, read_at: null,
+      created_at: "2026-12-23T10:00:00Z",
+      actor: { username: "rahim", display_name: "রহিম" },
+      post_slug: "x", post_title: "আমার পোস্ট", comment_id: "c1",
+    };
+    expect(notificationHref(base)).toBe("/post/x#comment-c1");
+    expect(notificationHref({ ...base, type: "like", comment_id: null })).toBe("/post/x");
+    expect(notificationHref({ ...base, type: "post_rejected" })).toBe("/my-posts");
+    expect(notificationHref({ ...base, type: "follow", post_slug: null })).toBe("/@rahim");
+    expect(notificationHref({ ...base, type: "payout_completed", post_slug: null })).toBe("/wallet");
+    expect(notificationHref({ ...base, type: "trainer_approved", post_slug: null })).toBe("/trainer/apply");
+    expect(notificationHref({ ...base, type: "account_verified", post_slug: null })).toBeNull();
   });
 });
 

@@ -6,7 +6,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { apiPost, apiRequest, fetchMe, type Me } from "@/lib/api";
 import { Avatar } from "./avatar";
 import { VerifiedBadge } from "./verified-badge";
-import { UNREAD_EVENT, type UnreadDetail } from "@/lib/sync";
+import {
+  UNREAD_EVENT,
+  UNREAD_POLL_MS,
+  shouldPollUnread,
+  type UnreadDetail,
+} from "@/lib/sync";
 
 const NAV_LINKS = [
   { href: "/", label: "হোম" },
@@ -202,8 +207,10 @@ export function HeaderAuth() {
 
   // The bell used to fetch once on mount and go stale for the whole
   // session. Now: instant updates from the notifications list via
-  // UNREAD_EVENT, plus a refetch on navigation and when the tab
-  // regains focus (new notifications while reading elsewhere).
+  // UNREAD_EVENT, a refetch on navigation and when the tab regains
+  // focus, and a 30s poll while the tab is visible — so a comment,
+  // like, or follow from someone else lights the bell without the
+  // reader refreshing or navigating anywhere.
   useEffect(() => {
     const onUnread = (e: Event) => {
       const detail = (e as CustomEvent<UnreadDetail>).detail;
@@ -231,9 +238,13 @@ export function HeaderAuth() {
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
+    const poll = window.setInterval(() => {
+      if (shouldPollUnread(document.visibilityState)) refreshUnread();
+    }, UNREAD_POLL_MS);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(poll);
     };
   }, [me, refreshUnread]);
 
