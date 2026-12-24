@@ -25,6 +25,7 @@ import (
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/media"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/posts"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/search"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/wallet"
 )
 
 const (
@@ -107,6 +108,7 @@ func newApp(cfg config.Config, db Pinger, authSvc *auth.Service, logger *slog.Lo
 			engagement.NewService(pool, authSvc).Register(app)
 			admin.NewService(pool, authSvc).Register(app)
 			search.NewService(pool).Register(app)
+			wallet.NewService(pool, authSvc, cfg.AuthEncryptionKey).Register(app)
 			storage, err := media.NewStorage(cfg)
 			if err != nil {
 				logger.Error("media storage init failed", slog.String("error", err.Error()))

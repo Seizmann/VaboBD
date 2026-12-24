@@ -11,6 +11,7 @@ import Moderation from "./pages/Moderation";
 import Settings from "./pages/Settings";
 import TrainerApplications from "./pages/TrainerApplications";
 import Users from "./pages/Users";
+import Wallet from "./pages/Wallet";
 
 type Route =
   | "dashboard"
@@ -20,7 +21,8 @@ type Route =
   | "settings"
   | "audit"
   | "email"
-  | "search";
+  | "search"
+  | "wallet";
 
 const NAV: { route: Route; label: string; adminOnly: boolean }[] = [
   { route: "dashboard", label: "ড্যাশবোর্ড", adminOnly: false },
@@ -31,6 +33,7 @@ const NAV: { route: Route; label: string; adminOnly: boolean }[] = [
   { route: "audit", label: "Audit log", adminOnly: true },
   { route: "email", label: "Email outbox", adminOnly: true },
   { route: "search", label: "Search insight", adminOnly: false },
+  { route: "wallet", label: "ভাবনা wallet", adminOnly: false },
 ];
 
 function routeFromHash(): Route {
@@ -157,6 +160,7 @@ export default function App() {
         {activeRoute === "audit" && <AuditLog />}
         {activeRoute === "email" && <EmailOutbox />}
         {activeRoute === "search" && <SearchInsight isAdmin={isAdmin} />}
+        {activeRoute === "wallet" && <Wallet isAdmin={isAdmin} />}
       </main>
       <footer className="footer muted">
         VaboBD admin — সব কাজ audit log-এ recorded হয়।

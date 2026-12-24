@@ -54,6 +54,9 @@ export function HeaderAuth() {
       <Link href="/my-posts" className="auth-login">
         আমার পোস্ট
       </Link>
+      <Link href="/wallet" className="auth-login">
+        ভাবনা
+      </Link>
       <Link href={`/@${me.username}`} className="auth-login">
         {me.display_name}
       </Link>

@@ -261,3 +261,35 @@ export function label(map: Record<string, string>, value: string | undefined): s
   if (!value) return "—";
   return map[value] ?? value;
 }
+
+// --- Wallet / Vabna (step 13) ---
+
+/** "৫,০০০ ভাবনা" */
+export function formatVabna(vabna: number): string {
+  return `${formatCount(vabna)} ভাবনা`;
+}
+
+/** Poisha -> "৳৫০০" / "৳১০.৫০" (paisa only when non-zero). */
+export function formatPoisha(poisha: number): string {
+  const sign = poisha < 0 ? "-" : "";
+  const abs = Math.abs(Math.trunc(poisha));
+  const taka = Math.floor(abs / 100);
+  const paisa = abs % 100;
+  if (paisa === 0) return `${sign}৳${formatCount(taka)}`;
+  return `${sign}৳${formatCount(taka)}.${formatCount(paisa).padStart(2, "০")}`;
+}
+
+/** 1000 poisha/100 Vabna -> "১০০ ভাবনা = ৳১০". */
+export function formatRate(poishaPer100Vabna: number): string {
+  return `${formatCount(100)} ভাবনা = ${formatPoisha(poishaPer100Vabna)}`;
+}
+
+export const LEDGER_LABELS: Record<string, string> = {
+  earning: "আয় (hold-এ)",
+  earning_reversal: "আয় বাতিল",
+  hold_release: "Hold থেকে মুক্তি",
+  payout_debit: "Payout",
+  payout_refund: "Payout ফেরত",
+  adjustment: "সমন্বয়",
+  adjustment_reversal: "সমন্বয় বাতিল",
+};
