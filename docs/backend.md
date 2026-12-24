@@ -143,9 +143,15 @@ list/detail responses now include `like_count` and `comment_count`
 replies remain); hidden comments disappear from public lists. New users
 may include at most 2 links per comment; comment rate limit 10/min/user
 (in-memory, single instance). Notifications are created on comment
-(post author), reply (parent author), like (deduped while unread),
-follow, post approve/reject, and verified-badge grant/revoke
-(`account_verified` / `verification_removed`); never for self-actions. Report reasons
+(post author), reply (parent commenter **and** post author when they
+differ), like (deduped while unread; a fresh one after read + re-like),
+follow (and re-follow), post approve/reject, trainer
+approve/reject/revoke and application submission (to admins), payout
+approve/complete/reject, and verified-badge grant/revoke
+(`account_verified` / `verification_removed`); never for self-actions.
+Notification inserts are best-effort — a failure is logged server-side
+(`notification insert failed`, structured `slog`) and never fails the
+triggering comment/like/follow write. Report reasons
 are the schema enum; one open report per reporter+target (`409
 duplicate_report`).
 

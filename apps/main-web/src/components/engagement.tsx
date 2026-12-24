@@ -13,6 +13,7 @@ import {
   fetchMe,
   formatCount,
   formatDate,
+  notificationHref,
   notificationText,
   resolvePostImages,
   type CommentItem,
@@ -40,8 +41,10 @@ import {
 } from "@/lib/optimistic";
 import {
   COMMENT_COUNT_EVENT,
+  UNREAD_POLL_MS,
   dispatchCommentCount,
   dispatchUnread,
+  shouldPollUnread,
   type CommentCountDetail,
 } from "@/lib/sync";
 
@@ -557,7 +560,7 @@ function CommentView({
   const deleted = comment.status === "deleted";
 
   return (
-    <div className={`comment${isReply ? " comment-reply" : ""}`}>
+    <div id={`comment-${comment.id}`} className={`comment${isReply ? " comment-reply" : ""}`}>
       <Avatar name={comment.author.display_name} size={40} src={comment.author.avatar_url} mediaId={comment.author.avatar_media_id} username={comment.author.username} />
       <div className="comment-main">
         <div className="comment-head">
@@ -861,6 +864,26 @@ export function NotificationsList() {
     })();
   }, [load]);
 
+  // Keep an open list live: new comment/like/follow notifications
+  // appear on the same 30s visible-tab poll as the header bell (plus
+  // an immediate refetch when the tab regains focus), instead of only
+  // after a manual refresh. Reloading page one is safe here — read
+  // state comes from the server, and mark-read is optimistic with
+  // rollback, so a poll cannot resurrect a just-read row for long.
+  useEffect(() => {
+    const refresh = () => {
+      if (shouldPollUnread(document.visibilityState)) void load();
+    };
+    const poll = window.setInterval(refresh, UNREAD_POLL_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [load]);
+
   async function markRead(ids?: string[]) {
     if (busy) return;
     const prevItems = items;
@@ -914,7 +937,7 @@ export function NotificationsList() {
       ) : null}
       <div className="notification-list">
         {items.map((n) => {
-          const href = n.post_slug ? `/post/${n.post_slug}` : n.actor ? `/@${n.actor.username}` : null;
+          const href = notificationHref(n);
           const inner = (
             <>
               <span>{notificationText(n)}</span>
@@ -928,7 +951,13 @@ export function NotificationsList() {
                   {inner}
                 </Link>
               ) : (
-                inner
+                <button
+                  type="button"
+                  className="notification-button"
+                  onClick={() => !n.read_at && markRead([n.id])}
+                >
+                  {inner}
+                </button>
               )}
             </div>
           );

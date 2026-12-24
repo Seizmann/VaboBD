@@ -505,7 +505,16 @@ export interface PublicProfile {
 export interface NotificationItem {
   id: string;
   type: string;
-  payload: { title?: string; slug?: string; reason?: string };
+  payload: {
+    title?: string;
+    slug?: string;
+    reason?: string;
+    founding?: boolean;
+    username?: string;
+    amount?: string;
+    amount_vabna?: number;
+    transaction_id?: string;
+  };
   read_at: string | null;
   created_at: string;
   actor: AuthorRef | null;
@@ -531,7 +540,9 @@ export async function fetchProfile(username: string): Promise<PublicProfile | nu
   return profile;
 }
 
-/** Bangla label for a notification type (pure; unit-tested). */
+/** Bangla label for a notification type (pure; unit-tested). Covers
+ *  every type the backend creates: engagement, moderation, trainer,
+ *  payout, and verified badge. */
 export function notificationText(n: NotificationItem): string {
   const actor = n.actor?.display_name ?? "কেউ";
   const title = n.post_title ?? n.payload?.title ?? "আপনার পোস্ট";
@@ -552,8 +563,56 @@ export function notificationText(n: NotificationItem): string {
       return `আপনার পোস্ট প্রকাশ হয়েছে: “${title}”`;
     case "post_rejected":
       return `আপনার পোস্ট প্রকাশ হয়নি: “${title}”${n.payload?.reason ? ` — কারণ: ${n.payload.reason}` : ""}`;
+    case "trainer_approved":
+      return n.payload?.founding
+        ? "অভিনন্দন! আপনি Founding Trainer হয়েছেন।"
+        : "অভিনন্দন! আপনি Trainer হয়েছেন।";
+    case "trainer_rejected":
+      return `আপনার Trainer আবেদন অনুমোদিত হয়নি।${n.payload?.reason ? ` কারণ: ${n.payload.reason}` : ""}`;
+    case "trainer_revoked":
+      return "আপনার Trainer badge সরিয়ে নেওয়া হয়েছে।";
+    case "trainer_application_submitted":
+      return `${actor} Trainer হওয়ার আবেদন করেছেন।`;
+    case "payout_approved":
+      return "আপনার payout অনুরোধ অনুমোদিত হয়েছে।";
+    case "payout_completed":
+      return `আপনার payout সম্পন্ন হয়েছে${n.payload?.amount ? `: ${n.payload.amount}` : ""}${n.payload?.transaction_id ? ` (TrxID: ${n.payload.transaction_id})` : ""}।`;
+    case "payout_rejected":
+      return `আপনার payout অনুরোধ বাতিল হয়েছে।${n.payload?.reason ? ` কারণ: ${n.payload.reason}` : ""}`;
     default:
       return "নতুন notification";
+  }
+}
+
+/** Where a notification click should land (pure; unit-tested). Null
+ *  means no sensible destination (e.g. verified-badge notices) — the
+ *  list still marks those read on click. */
+export function notificationHref(n: NotificationItem): string | null {
+  switch (n.type) {
+    case "comment":
+    case "reply":
+    case "like":
+    case "post_approved":
+      if (!n.post_slug) return null;
+      return n.comment_id
+        ? `/post/${n.post_slug}#comment-${n.comment_id}`
+        : `/post/${n.post_slug}`;
+    case "post_rejected":
+      // The post is not public; the author manages it from My Posts.
+      return "/my-posts";
+    case "follow":
+    case "trainer_application_submitted":
+      return n.actor ? `/@${n.actor.username}` : null;
+    case "trainer_approved":
+    case "trainer_rejected":
+    case "trainer_revoked":
+      return "/trainer/apply";
+    case "payout_approved":
+    case "payout_completed":
+    case "payout_rejected":
+      return "/wallet";
+    default:
+      return null;
   }
 }
 

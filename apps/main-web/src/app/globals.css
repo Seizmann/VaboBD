@@ -601,6 +601,7 @@ details.block-details summary{font-weight:700;cursor:pointer}
 .notification{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:16px 18px;font-size:15px;line-height:1.7}
 .notification.unread{border-left:4px solid var(--gold)}
 .notification a{display:grid;gap:2px}
+.notification-button{display:grid;gap:2px;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
 
 /* Wallet (step 13) */
 .wallet-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}
