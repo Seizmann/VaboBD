@@ -124,17 +124,20 @@ func randomSlug() string {
 	return "post-" + hex.EncodeToString(buf)
 }
 
-// uniqueSlug appends -2, -3, ... until taken() reports free.
+// uniqueSlug appends -2, -3, ... until taken() reports free. Bounded:
+// if taken() keeps failing (e.g. DB error reported as taken), fall back
+// to a random slug instead of looping forever and hanging the request.
 func uniqueSlug(base string, taken func(string) bool) string {
 	if !taken(base) {
 		return base
 	}
-	for i := 2; ; i++ {
+	for i := 2; i <= 100; i++ {
 		candidate := base + "-" + itoa(i)
 		if !taken(candidate) {
 			return candidate
 		}
 	}
+	return randomSlug()
 }
 
 func itoa(i int) string {
