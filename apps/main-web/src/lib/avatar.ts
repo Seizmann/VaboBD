@@ -66,3 +66,22 @@ export function resolveAvatarUrl(source: AvatarSource): Promise<string | null> {
   }
   return Promise.resolve(null);
 }
+
+/**
+ * Only http(s), blob (local file preview), data:image, and same-origin
+ * relative URLs may reach an <img src>. Anything else (javascript:,
+ * data:text/html, ...) resolves to null and the initial letter shows.
+ */
+export function safeImageUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("/") && !url.startsWith("//")) return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.href;
+    if (parsed.protocol === "blob:") return url;
+    if (parsed.protocol === "data:" && /^data:image\//i.test(url)) return url;
+    return null;
+  } catch {
+    return null;
+  }
+}

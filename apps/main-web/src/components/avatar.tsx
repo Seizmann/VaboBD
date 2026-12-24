@@ -3,7 +3,7 @@
 // Round avatar: image when one resolves (direct URL, media id, or public
 // profile by username), initial letter otherwise / on image error.
 import { useEffect, useState } from "react";
-import { resolveAvatarUrl } from "@/lib/avatar";
+import { resolveAvatarUrl, safeImageUrl } from "@/lib/avatar";
 
 const AVATAR_COLORS = ["#0a3d2c", "#b08d4c", "#7a4a2b", "#34558b", "#6b3a5b"];
 
@@ -35,7 +35,7 @@ export function Avatar({
     };
   }, [src, mediaId, username, sourceKey]);
 
-  const url = src ?? (resolved?.key === sourceKey ? resolved.url : null);
+  const url = safeImageUrl(src ?? (resolved?.key === sourceKey ? resolved.url : null));
   const failed = !!url && failedUrl === url;
 
   if (url && !failed) {
