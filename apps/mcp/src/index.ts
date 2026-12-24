@@ -1,13 +1,13 @@
-// VaboBD MCP server (REQUIREMENT §12, step 15): streamable HTTP transport,
-// stateless (fresh server+transport per request), bearer-token auth.
-// OAuth (mcp:read/mcp:write) is a documented follow-up; v1 uses a bearer
-// token the owner configures in the MCP client. No DB credentials here.
-import { timingSafeEqual } from "node:crypto";
+// VaboBD MCP server (REQUIREMENT §12): streamable HTTP transport,
+// stateless (fresh server+transport per request). Auth is OAuth 2.1
+// (login + consent on vabobd.top, scopes mcp:read/mcp:write) with the
+// legacy static bearer token still accepted. No DB credentials here.
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Backend } from "./backend.js";
 import { createMcpServer } from "./server.js";
+import { Authenticator, protectedResourceMetadata, wwwAuthenticate } from "./auth.js";
 
 const port = Number(process.env.PORT ?? 8080);
 const backendUrl = (process.env.BACKEND_INTERNAL_API_URL ?? "https://api.vabobd.top").replace(/\/$/, "");
@@ -26,23 +26,23 @@ app.get(["/healthz", "/health"], (_req, res) => {
   res.json({ status: "ok", service: "vabobd-mcp" });
 });
 
-function authorized(req: express.Request): boolean {
-  if (!bearerToken) return false;
-  const got = (req.header("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const a = Buffer.from(got);
-  const b = Buffer.from(bearerToken);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
+const authenticator = new Authenticator({
+  legacyToken: bearerToken, backendUrl, internalToken,
+});
+
+// RFC 9728: MCP clients discover the authorization server from here and
+// start the GitHub-style login + consent flow on vabobd.top.
+app.get("/.well-known/oauth-protected-resource", (_req, res) => {
+  res.json(protectedResourceMetadata());
+});
 
 const limiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false });
 
 app.post("/mcp", limiter, async (req, res) => {
-  if (!bearerToken) {
-    res.status(503).json({ error: "MCP_BEARER_TOKEN is not configured" });
-    return;
-  }
-  if (!authorized(req)) {
-    res.status(401).json({ error: "Unauthorized" });
+  const auth = await authenticator.authorize(req.header("authorization"), req.body);
+  if (!auth.ok) {
+    res.set("WWW-Authenticate", wwwAuthenticate(auth.scope));
+    res.status(auth.status).json({ error: auth.error });
     return;
   }
   const server = createMcpServer(backend);

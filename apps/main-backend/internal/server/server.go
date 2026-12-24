@@ -24,6 +24,7 @@ import (
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/engagement"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/internalapi"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/media"
+	"github.com/Seizmann/VaboBD/apps/main-backend/internal/oauth"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/posts"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/search"
 	"github.com/Seizmann/VaboBD/apps/main-backend/internal/wallet"
@@ -119,6 +120,11 @@ func newApp(cfg config.Config, db Pinger, authSvc *auth.Service, logger *slog.Lo
 			})
 			mediaSvc.Register(app)
 			internalapi.NewService(pool, cfg.InternalAPIToken, cfg.OfficialAIUsername, mediaSvc).Register(app)
+			webOrigin := ""
+			if len(cfg.AllowedOrigins) > 0 {
+				webOrigin = cfg.AllowedOrigins[0]
+			}
+			oauth.NewService(pool, authSvc, cfg.BaseURL, webOrigin, cfg.InternalAPIToken).Register(app)
 		}
 	}
 

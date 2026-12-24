@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorMessage, formatCount, formatDate, notificationText, type NotificationItem } from "./api";
+import { errorMessage, safeNext, formatCount, formatDate, notificationText, type NotificationItem } from "./api";
 
 describe("errorMessage", () => {
   it("maps known codes to Bangla", () => {
@@ -41,5 +41,19 @@ describe("engagement", () => {
     expect(
       notificationText({ ...base, type: "post_rejected", actor: null, payload: { reason: "spam" } }),
     ).toContain("spam");
+  });
+});
+
+describe("safeNext", () => {
+  it("accepts same-site paths and the OAuth authorize endpoint", () => {
+    expect(safeNext("/wallet")).toBe("/wallet");
+    const auth = "https://api.vabobd.top/oauth/authorize?client_id=x";
+    expect(safeNext(auth)).toBe(auth);
+  });
+  it("rejects open redirects", () => {
+    expect(safeNext("https://evil.example.com/")).toBeNull();
+    expect(safeNext("//evil.example.com/")).toBeNull();
+    expect(safeNext("https://api.vabobd.top/api/v1/auth/me")).toBeNull();
+    expect(safeNext(null)).toBeNull();
   });
 });
