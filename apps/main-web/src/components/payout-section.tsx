@@ -145,6 +145,7 @@ export function PayoutSection({
   };
 
   const deleteMethod = async (method: PayoutMethod) => {
+    if (!window.confirm("এই payout মাধ্যমটি মুছে ফেলবেন?")) return;
     setError("");
     setNotice("");
     setBusy(true);
@@ -200,6 +201,7 @@ export function PayoutSection({
   };
 
   const cancelPayout = async (payout: PayoutRequest) => {
+    if (!window.confirm("Payout অনুরোধটি বাতিল করবেন? ভাবনা balance-এ ফেরত আসবে।")) return;
     setError("");
     setNotice("");
     setBusy(true);
@@ -229,7 +231,15 @@ export function PayoutSection({
       <h2 className="comments-title">Payout</h2>
       {error ? (
         <div className="form-error" role="alert">
-          {error}
+          {error}{" "}
+          <button
+            type="button"
+            className="report-link"
+            disabled={busy}
+            onClick={() => void load()}
+          >
+            আবার চেষ্টা করুন
+          </button>
         </div>
       ) : null}
       {notice ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { API_BASE, ApiError, apiPost, errorMessage, safeNext } from "@/lib/api";
@@ -8,7 +8,10 @@ import { API_BASE, ApiError, apiPost, errorMessage, safeNext } from "@/lib/api";
 function useSubmit() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   async function run(fn: () => Promise<void>) {
+    if (busyRef.current) return; // Enter-key resubmit while in flight
+    busyRef.current = true;
     setError("");
     setBusy(true);
     try {
@@ -16,6 +19,7 @@ function useSubmit() {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : errorMessage("unknown"));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }

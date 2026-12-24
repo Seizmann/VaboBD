@@ -254,7 +254,9 @@ export function HeaderAuth() {
   return (
     <div ref={rootRef} className="header-controls">
       {me === undefined ? (
-        <div className="header-auth header-desktop" aria-hidden="true" />
+        <div className="header-auth header-desktop" aria-hidden="true">
+          <span className="skl header-auth-skel" />
+        </div>
       ) : !me ? (
         <div className="header-auth header-desktop">
           <Link href="/login" className="auth-login">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { API_BASE, resolvePostImages, type Post } from "@/lib/api";
+import { apiRequest, resolvePostImages, type Post } from "@/lib/api";
 import { PostRow } from "./ui";
 import { mergeById } from "@/lib/optimistic";
 
@@ -56,12 +56,10 @@ export function LoadMore({
             setFailed(false);
             try {
               const q = new URLSearchParams({ ...query, cursor, limit: "10" });
-              const res = await fetch(`${API_BASE}${endpoint}?${q}`);
-              if (!res.ok) throw new Error(String(res.status));
-              const data = (await res.json()) as {
+              const data = await apiRequest<{
                 posts: Post[];
                 next_cursor: string | null;
-              };
+              }>("GET", `${endpoint}?${q}`);
               // Client fetch skips the server-side withImages(), so resolve
               // featured_media_id -> image_url here or thumbs stay placeholders.
               const posts = await resolvePostImages(data.posts ?? []);

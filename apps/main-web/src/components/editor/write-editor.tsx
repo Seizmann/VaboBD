@@ -26,6 +26,7 @@ import {
 import { Blocks } from "@/components/blocks";
 import { expirePostCache } from "@/app/actions";
 import { EditorSkeleton } from "@/components/skeletons";
+import { toast } from "@/lib/toast";
 import { BlockFields, BlockStyleControls, ImageUpload, type EditorBlock } from "./block-fields";
 
 let uid = 0;
@@ -278,6 +279,7 @@ export function WriteEditor() {
       if (data.post.status === "published") {
         setPublishedSlug(data.post.slug);
         setNotice("প্রকাশিত হয়েছে!");
+        toast("পোস্ট প্রকাশিত হয়েছে।");
         // Lists/counts are no-store; expiring the article tag plus a
         // router refresh makes the post appear everywhere right away
         // (home, category, tag, author profile, my-posts).
@@ -285,6 +287,7 @@ export function WriteEditor() {
         router.refresh();
       } else {
         setNotice("জমা হয়েছে — moderator review-এর পর প্রকাশিত হবে।");
+        toast("পোস্ট জমা হয়েছে।");
         router.refresh();
       }
     } catch (err) {

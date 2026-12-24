@@ -21,6 +21,7 @@ import {
   type Post,
 } from "@/lib/api";
 import { Avatar, PostList, PostRow } from "./ui";
+import { toast } from "@/lib/toast";
 import {
   CommentsSkeleton,
   NotificationsSkeleton,
@@ -102,6 +103,7 @@ export function ReportButton({
             details,
           });
           setState("done");
+          toast("Report পাঠানো হয়েছে। ধন্যবাদ।");
         } catch (err) {
           if (err instanceof ApiError && err.code === "unauthorized") {
             router.push("/login");
@@ -114,7 +116,7 @@ export function ReportButton({
     >
       <label>
         কারণ
-        <select value={reason} onChange={(e) => setReason(e.target.value)}>
+        <select value={reason} disabled={state === "busy"} onChange={(e) => setReason(e.target.value)}>
           {REPORT_REASONS.map((r) => (
             <option key={r.value} value={r.value}>
               {r.label}
@@ -126,6 +128,7 @@ export function ReportButton({
         বিস্তারিত (ঐচ্ছিক)
         <textarea
           value={details}
+          disabled={state === "busy"}
           maxLength={1000}
           onChange={(e) => setDetails(e.target.value)}
           rows={2}
@@ -214,6 +217,9 @@ export function PostEngagement({
         active ? "DELETE" : "POST",
         `/api/v1/posts/${encodeURIComponent(slug)}/${kind}`,
       );
+      if (kind === "bookmark") {
+        toast(data.bookmarked ? "পোস্ট সংরক্ষিত হয়েছে।" : "সংরক্ষণ থেকে সরানো হয়েছে।");
+      }
       setState((s) => ({
         ...s,
         liked: data.liked ?? s.liked,
@@ -333,6 +339,7 @@ export function FollowButton({
       );
       setFollowing(data.following);
       setCount(data.follower_count);
+      toast(data.following ? "Follow করা হয়েছে।" : "Unfollow করা হয়েছে।");
       onCountChange?.(data.follower_count);
     } catch (err) {
       setFollowing(prevFollowing);
@@ -489,6 +496,7 @@ function CommentForm({
     >
       <textarea
         value={body}
+        disabled={busy}
         maxLength={2000}
         placeholder={placeholder}
         aria-label={placeholder}
@@ -964,7 +972,9 @@ export function BookmarksList() {
   }, [router]);
 
   useEffect(() => {
-    load();
+    void (async () => {
+      load();
+    })();
   }, [load]);
 
   async function remove(post: Post) {
@@ -978,6 +988,7 @@ export function BookmarksList() {
         "DELETE",
         `/api/v1/posts/${encodeURIComponent(post.slug)}/bookmark`,
       );
+      toast("সংরক্ষণ থেকে সরানো হয়েছে।");
     } catch (err) {
       setPosts(prev);
       setError(
