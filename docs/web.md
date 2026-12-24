@@ -30,6 +30,18 @@ newest first, with `lastmod`. Data comes from the backend
 sitemaps still serve with the static pages. `robots.txt` points at
 the index.
 
+## Single-post page
+
+Breadcrumb + BreadcrumbList JSON-LD, reading time, updated date,
+table of contents (heading anchors `section-<n>`, shown with 3+
+headings), share row (Facebook/WhatsApp/Telegram/X + copy link),
+reading progress bar, reader font-size control (remembered), and
+back-to-top. External links inside the article/comments first open a
+leaving-site popup naming the destination host; only the explicit
+continue button opens it in a new tab (`noopener`). Same-site,
+subdomain, anchor, mailto/tel and modifier-clicks are untouched;
+share intents opt out via `data-no-external-guard`.
+
 ## Editor (step 8)
 
 `/write` (login required, email-verified to save/submit) is the animated
