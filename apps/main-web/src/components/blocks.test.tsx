@@ -69,3 +69,35 @@ describe("Blocks renderer", () => {
     expect(renderToString(<Blocks blocks={[]} />)).toContain("এখনো লেখা যোগ হয়নি");
   });
 });
+
+describe("themed block contrast (invisible-text regression)", () => {
+  it("dark quote with gradient animation keeps readable panel text", () => {
+    const html = renderToString(
+      <Blocks blocks={[{ type: "quote", text: "উদ্ধৃতি", theme: "dark", animation: "gradient" }]} />,
+    );
+    expect(html).toContain("block-themed");
+    expect(html).not.toContain("anim-gradient");
+    expect(html).toContain("#171310");
+  });
+
+  it("button and divider do not get a theme panel slab", () => {
+    const html = renderToString(
+      <Blocks
+        blocks={[
+          { type: "button", label: "Spotify খুলুন", href: "https://open.spotify.com", theme: "green", animation: "zoom" },
+          { type: "divider", theme: "gold" },
+        ]}
+      />,
+    );
+    expect(html).not.toContain("block-themed");
+    expect(html).toContain("block-btn");
+    expect(html).toContain("Spotify খুলুন");
+  });
+
+  it("gradient animation still applies to bare heading text", () => {
+    const html = renderToString(
+      <Blocks blocks={[{ type: "heading", level: 2, text: "শিরোনাম", animation: "gradient" }]} />,
+    );
+    expect(html).toContain("anim-gradient");
+  });
+});
