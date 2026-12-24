@@ -18,7 +18,7 @@ test("security headers are present on the home page", async ({ page }) => {
 test("oauth consent renders error state when API is down", async ({ page }) => {
   await page.goto("/oauth/consent?request_id=e2e-test-request");
   await expect(page.getByRole("heading", { name: "অনুমতি" })).toBeVisible();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator(".form-error[role='alert']")).toBeVisible();
 });
 
 test("oauth consent without request_id renders guidance", async ({ page }) => {
